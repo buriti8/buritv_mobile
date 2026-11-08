@@ -4,16 +4,18 @@ import { FontAwesome6 } from '@react-native-vector-icons/fontawesome6';
 import { isTV, LOGO_HEADERS } from '../constants/config';
 import { C } from '../constants/colors';
 import { styles } from '../styles/styles';
+import { matchText } from '../utils/matchText';
 
 /**
  * Fila de canal. El foco se guarda aquí (estado local) para que moverse por
  * la lista con el control remoto solo re-renderice las dos filas afectadas
  * y no toda la app.
  * Mantener presionado (OK en el control remoto) marca/desmarca favorito.
+ * Si el canal está dando un partido (match), se muestra debajo del nombre.
  */
 const ChannelRow = React.memo(
     React.forwardRef(function ChannelRow(
-        { item, index, active, favorite, onPress, onLongPress, onFocusIndex, hasTVPreferredFocus, nextFocusUp, nextFocusDown, nextFocusLeft, nextFocusRight },
+        { item, index, active, favorite, match, onPress, onLongPress, onFocusIndex, hasTVPreferredFocus, nextFocusUp, nextFocusDown, nextFocusLeft, nextFocusRight },
         ref,
     ) {
         const [focused, setFocused] = useState(false);
@@ -89,7 +91,22 @@ const ChannelRow = React.memo(
                     >
                         {item.name}
                     </Text>
-                    {(active || count > 1) && (
+                    {match ? (
+                        <View style={styles.itemMatchRow}>
+                            {match.state === 'live' && <View style={styles.itemMatchDot} />}
+                            <Text
+                                numberOfLines={1}
+                                style={[
+                                    styles.itemSub,
+                                    styles.itemMatch,
+                                    match.state === 'soon' && styles.itemMatchSoon,
+                                    focused && styles.itemSubFocused,
+                                ]}
+                            >
+                                {matchText(match)}
+                            </Text>
+                        </View>
+                    ) : (active || count > 1) && (
                         <Text
                             numberOfLines={1}
                             style={[styles.itemSub, active && styles.itemSubActive, focused && styles.itemSubFocused]}

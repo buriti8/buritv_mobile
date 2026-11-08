@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, AccessibilityInfo } from 'react-native';
 import { styles } from '../styles/styles';
 import ChannelPlate from './ChannelPlate';
+import { matchText } from '../utils/matchText';
 
 /**
  * Banner de cambio de canal (TV): la placa del canal en grande, como en un
@@ -9,7 +10,7 @@ import ChannelPlate from './ChannelPlate';
  * opción elegida con ←/→. Entra deslizándose desde la izquierda (es la
  * única animación del reproductor: responde a la tecla del control).
  */
-export default function ZapOSD({ osd, channels }) {
+export default function ZapOSD({ osd, channels, nowPlaying }) {
     const slide = useRef(new Animated.Value(0)).current;
     const visible = !!osd;
 
@@ -46,6 +47,7 @@ export default function ZapOSD({ osd, channels }) {
     let sub = null;
     if (osd.kind === 'digits' && osd.invalid) sub = 'Ese canal no existe';
     else if (osd.kind === 'option') sub = `Opción ${osd.option + 1} de ${osd.count}`;
+    else if (ch && nowPlaying?.[ch.id]) sub = matchText(nowPlaying[ch.id]);
     else if (ch && ch.sources.length > 1) sub = `${ch.sources.length} opciones`;
 
     return (

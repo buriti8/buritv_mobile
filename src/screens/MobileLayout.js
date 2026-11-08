@@ -53,6 +53,7 @@ export default function MobileLayout({
     handleVideoPress,
     favorites,
     toggleFavorite,
+    nowPlaying,
     // Varios canales a la vez
     multi,
     multiProps,
@@ -61,7 +62,7 @@ export default function MobileLayout({
     const { width } = useWindowDimensions();
     const count = current?.sources.length ?? 0;
 
-    const filter = useChannelFilter(channels, favorites);
+    const filter = useChannelFilter(channels, favorites, true, nowPlaying);
     const showSections = filter.category === ALL && !filter.query.trim();
 
     // Categorías plegadas (se recuerdan). Solo en el celular: en TV el control
@@ -221,6 +222,7 @@ export default function MobileLayout({
                     channel={current}
                     channelNumber={currentIndex + 1}
                     live={status === 'playing'}
+                    match={current ? nowPlaying?.[current.id] : null}
                     sourceIndex={sourceIndex}
                     status={status}
                     selectSource={selectSource}
@@ -365,6 +367,7 @@ export default function MobileLayout({
                                             : row.ch.id === current?.id
                                     }
                                     favorite={favorites.has(row.ch.id)}
+                                    match={nowPlaying?.[row.ch.id]}
                                     onPress={handlePickChannel}
                                     onLongPress={handleToggleFavorite}
                                 />

@@ -1,0 +1,72 @@
+diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/common/react/VideoEventEmitter.kt b/node_modules/react-native-video/android/src/main/java/com/brentvatne/common/react/VideoEventEmitter.kt
+index 6012932..d2627c5 100644
+--- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/common/react/VideoEventEmitter.kt
++++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/common/react/VideoEventEmitter.kt
+@@ -68,7 +68,7 @@ class VideoEventEmitter {
+         trackId: String?
+     ) -> Unit
+     lateinit var onVideoError: (errorString: String, exception: Exception, errorCode: String) -> Unit
+-    lateinit var onVideoProgress: (currentPosition: Long, bufferedDuration: Long, seekableDuration: Long, currentPlaybackTime: Double) -> Unit
++    lateinit var onVideoProgress: (currentPosition: Long, bufferedDuration: Long, seekableDuration: Long, currentPlaybackTime: Double, audioRendered: Long) -> Unit
+     lateinit var onVideoBandwidthUpdate: (bitRateEstimate: Long, height: Int, width: Int, trackId: String?) -> Unit
+     lateinit var onVideoPlaybackStateChanged: (isPlaying: Boolean, isSeeking: Boolean) -> Unit
+     lateinit var onVideoSeek: (currentPosition: Long, seekTime: Long) -> Unit
+@@ -168,12 +168,13 @@ class VideoEventEmitter {
+                     )
+                 }
+             }
+-            onVideoProgress = { currentPosition, bufferedDuration, seekableDuration, currentPlaybackTime ->
++            onVideoProgress = { currentPosition, bufferedDuration, seekableDuration, currentPlaybackTime, audioRendered ->
+                 event.dispatch(EventTypes.EVENT_PROGRESS) {
+                     putDouble("currentTime", currentPosition / 1000.0)
+                     putDouble("playableDuration", bufferedDuration / 1000.0)
+                     putDouble("seekableDuration", seekableDuration / 1000.0)
+                     putDouble("currentPlaybackTime", currentPlaybackTime)
++                    putDouble("audioRendered", audioRendered.toDouble())
+                 }
+             }
+             onVideoBandwidthUpdate = { bitRateEstimate, height, width, trackId ->
+diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
+index 623d90c..a2e951d 100644
+--- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
++++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
+@@ -57,6 +57,7 @@ import androidx.media3.datasource.DataSource;
+ import androidx.media3.datasource.DataSpec;
+ import androidx.media3.datasource.DefaultDataSource;
+ import androidx.media3.datasource.HttpDataSource;
++import androidx.media3.exoplayer.DecoderCounters;
+ import androidx.media3.exoplayer.DefaultLoadControl;
+ import androidx.media3.exoplayer.DefaultRenderersFactory;
+ import androidx.media3.exoplayer.ExoPlayer;
+@@ -274,6 +275,7 @@ public class ReactExoplayerView extends FrameLayout implements
+     private long lastPos = -1;
+     private long lastBufferDuration = -1;
+     private long lastDuration = -1;
++    private long lastAudioRendered = -1;
+ 
+     private boolean viewHasDropped = false;
+     private int selectedSpeedIndex = 1; // Default is 1.0x
+@@ -298,13 +300,21 @@ public class ReactExoplayerView extends FrameLayout implements
+                 pos = duration;
+             }
+ 
++            // BuriTV: buffers de audio entregados a la salida. Si el video avanza
++            // y esto no, el audio quedó mudo (p. ej. tras una discontinuidad
++            // de timestamps en TS en vivo) aunque ExoPlayer no informe error.
++            DecoderCounters audioCounters = player.getAudioDecoderCounters();
++            long audioRendered = audioCounters != null ? audioCounters.renderedOutputBufferCount : -1;
++
+             if (lastPos != pos
+                     || lastBufferDuration != bufferedDuration
+-                    || lastDuration != duration) {
++                    || lastDuration != duration
++                    || lastAudioRendered != audioRendered) {
+                 lastPos = pos;
+                 lastBufferDuration = bufferedDuration;
+                 lastDuration = duration;
+-                eventEmitter.onVideoProgress.invoke(pos, bufferedDuration, player.getDuration(), getPositionInFirstPeriodMsForCurrentWindow(pos));
++                lastAudioRendered = audioRendered;
++                eventEmitter.onVideoProgress.invoke(pos, bufferedDuration, player.getDuration(), getPositionInFirstPeriodMsForCurrentWindow(pos), audioRendered);
+             }
+         }
+     }

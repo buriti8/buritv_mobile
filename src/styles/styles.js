@@ -461,6 +461,33 @@ export const styles = StyleSheet.create({
     itemSubFocused: {
         color: C.textDim,
     },
+    // Partido que está dando el canal (FotMob)
+    itemMatchRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        marginTop: 1,
+    },
+    itemMatchDot: {
+        width: 6,
+        height: 6,
+        borderRadius: 3,
+        backgroundColor: C.live,
+    },
+    itemMatch: {
+        flexShrink: 1,
+        marginTop: 0,
+        color: C.textDim,
+    },
+    itemMatchSoon: {
+        color: C.textMute,
+    },
+    tabLiveDot: {
+        width: 7,
+        height: 7,
+        borderRadius: 4,
+        backgroundColor: C.live,
+    },
 
     // ── Player móvil ────────────────────────────────────────────────────────
 

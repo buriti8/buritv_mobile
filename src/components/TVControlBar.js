@@ -16,15 +16,22 @@ import ControlButton from './ControlButton';
  * Desde Play: ↓ baja a las opciones y ↑ vuelve. La fila de abajo se recorre
  * de corrido: → en la última opción sigue a sonido / favorito / pantalla
  * completa, y ← en la primera vuelve a la lista. OK elige la opción.
+ *
+ * onCurrentSeg recibe el segmento de la opción que suena (o null si el canal
+ * tiene una sola): → desde la lista entra ahí. Mientras no pase
+ * pressGuardUntil.current, los botones no responden (el OK que mostró los
+ * controles en pantalla completa no debe salir de ella ni pausar).
  */
 export default function TVControlBar({
-    preferPlay,
+    preferExit,
     tvUiVisible,
     insets,
     ctrlFocused,
     setCtrlFocused,
     registerPlayBtn,
     registerTheaterBtn,
+    onCurrentSeg,
+    pressGuardUntil,
     paused,
     muted,
     channel,
@@ -41,6 +48,10 @@ export default function TVControlBar({
     toggleFavorite,
     onMulti,
 }) {
+    const guard = fn => () => {
+        if (pressGuardUntil && Date.now() < pressGuardUntil.current) return;
+        fn();
+    };
     const bind = id => ({
         focused: ctrlFocused === id,
         onFocus: () => setCtrlFocused(id),
@@ -53,9 +64,15 @@ export default function TVControlBar({
     const currentSeg = useRef(null);
     const [currentSegId, setCurrentSegId] = useState(null);
     useEffect(() => {
-        const t = setTimeout(() => setCurrentSegId(findNodeHandle(currentSeg.current)), 200);
+        const t = setTimeout(() => {
+            setCurrentSegId(findNodeHandle(currentSeg.current));
+            onCurrentSeg?.(sources.length > 1 ? currentSeg.current : null);
+        }, 200);
         return () => clearTimeout(t);
-    }, [channel?.id, sourceIndex, sources.length]);
+    }, [channel?.id, sourceIndex, sources.length, onCurrentSeg]);
+
+    // La barra se desmonta (pantalla completa sin controles): olvidar el segmento
+    useEffect(() => () => onCurrentSeg?.(null), [onCurrentSeg]);
 
     return (
         <View
@@ -67,7 +84,7 @@ export default function TVControlBar({
                     icon="backward-step"
                     size={20}
                     variant="transport"
-                    onPress={prevChannel}
+                    onPress={guard(prevChannel)}
                     {...bind('prev')}
                 />
                 <ControlButton
@@ -75,16 +92,15 @@ export default function TVControlBar({
                     icon={paused ? 'play' : 'pause'}
                     size={26}
                     variant="play"
-                    hasTVPreferredFocus={preferPlay}
                     nextFocusDown={sources.length > 1 ? currentSegId : undefined}
-                    onPress={togglePause}
+                    onPress={guard(togglePause)}
                     {...bind('play')}
                 />
                 <ControlButton
                     icon="forward-step"
                     size={20}
                     variant="transport"
-                    onPress={nextChannel}
+                    onPress={guard(nextChannel)}
                     {...bind('next')}
                 />
             </View>
@@ -110,7 +126,7 @@ export default function TVControlBar({
                                     number={i + 1}
                                     current={i === sourceIndex}
                                     status={status}
-                                    onPress={() => selectSource(i)}
+                                    onPress={guard(() => selectSource(i))}
                                     {...bind(`opt-${i}`)}
                                 />
                             ))}
@@ -124,7 +140,7 @@ export default function TVControlBar({
                     <ControlButton
                         icon={muted ? 'volume-xmark' : 'volume-high'}
                         size={20}
-                        onPress={toggleMute}
+                        onPress={guard(toggleMute)}
                         {...bind('mute')}
                     />
                     <ControlButton
@@ -132,22 +148,25 @@ export default function TVControlBar({
                         iconStyle={favorite ? 'solid' : 'regular'}
                         accent={favorite ? 'favorite' : undefined}
                         size={20}
-                        onPress={toggleFavorite}
+                        onPress={guard(toggleFavorite)}
                         {...bind('fav')}
                     />
                     {onMulti && (
                         <ControlButton
                             icon="table-cells-large"
                             size={20}
-                            onPress={onMulti}
+                            onPress={guard(onMulti)}
                             {...bind('multi')}
                         />
                     )}
                     <ControlButton
                         ref={registerTheaterBtn}
+                        // En pantalla completa, OK muestra los controles con el
+                        // foco aquí (salir de pantalla completa), no en Play
+                        hasTVPreferredFocus={preferExit}
                         icon={theater ? 'compress' : 'expand'}
                         size={20}
-                        onPress={toggleTheater}
+                        onPress={guard(toggleTheater)}
                         {...bind('theater')}
                     />
                 </View>

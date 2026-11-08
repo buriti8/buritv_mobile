@@ -60,6 +60,7 @@ export default function ChannelFilters({ filter, totalCount, onLeftTarget }) {
                                 label={c.label}
                                 count={c.count}
                                 fav={c.fav}
+                                live={c.live}
                                 selected={c.id === category}
                                 onSelect={() => setCategory(c.id)}
                             />
@@ -112,7 +113,7 @@ function SearchBar({ inputRef, query, setQuery, totalCount }) {
 }
 
 const CategoryTab = React.forwardRef(function CategoryTab(
-    { label, count, fav, selected, onSelect },
+    { label, count, fav, live, selected, onSelect },
     ref,
 ) {
     const [focused, setFocused] = useState(false);
@@ -134,6 +135,7 @@ const CategoryTab = React.forwardRef(function CategoryTab(
                 focused && styles.tabFocused,
             ]}
         >
+            {live && <View style={styles.tabLiveDot} />}
             {fav && (
                 <FontAwesome6
                     name="star"

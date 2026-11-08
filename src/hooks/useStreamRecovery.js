@@ -11,6 +11,7 @@ import {
     START_TIMEOUT_MS_SLOW,
     SLOW_MAX_BITRATE,
     BITRATE_STEPS,
+    AUDIO_STALL_MS,
 } from '../constants/config';
 
 // Errores de ExoPlayer que indican que el servidor no responde (conexión
@@ -109,6 +110,12 @@ export default function useStreamRecovery({
     // ExoPlayer informa si está reproduciendo (en HLS en vivo su posición
     // casi no cambia aunque el video avance, así que no sirve para detectar cortes)
     const exoPlaying = useRef(false);
+    // Audio de ExoPlayer: buffers entregados (ver parche de react-native-video)
+    // y cuándo avanzó por última vez. Opciones que ya se quedaron mudas en
+    // esta sesión: { [url]: veces }
+    const audioRendered = useRef(null);
+    const audioAdvancedAt = useRef(Date.now());
+    const audioStalls = useRef({});
 
     // Valores actuales para callbacks estables
     const live = useRef({});
@@ -159,6 +166,8 @@ export default function useStreamRecovery({
         lastTime.current = null;
         exoPlaying.current = false;
         lastProgressAt.current = Date.now();
+        audioRendered.current = null;
+        audioAdvancedAt.current = Date.now();
         if (statusRef.current === 'playing') setStatus('loading');
     }, [source?.url, engine, playerKey]);
 
@@ -178,7 +187,10 @@ export default function useStreamRecovery({
 
     // Al reanudar tras una pausa, el reloj del watchdog arranca de nuevo
     useEffect(() => {
-        if (!paused) lastProgressAt.current = Date.now();
+        if (!paused) {
+            lastProgressAt.current = Date.now();
+            audioAdvancedAt.current = Date.now();
+        }
     }, [paused]);
 
     // ── La opción está entregando video ─────────────────────────────────
@@ -211,6 +223,11 @@ export default function useStreamRecovery({
 
     const handleProgress = useCallback(
         e => {
+            const a = e?.audioRendered;
+            if (a != null && a !== audioRendered.current) {
+                audioRendered.current = a;
+                audioAdvancedAt.current = Date.now();
+            }
             const t = e?.currentTime ?? e?.time;
             if (t != null && t !== lastTime.current) {
                 lastTime.current = t;
@@ -222,6 +239,8 @@ export default function useStreamRecovery({
 
     const handlePlaybackState = useCallback(
         e => {
+            // Reanuda (o arranca): el plazo del audio cuenta desde ahora
+            if (e?.isPlaying && !exoPlaying.current) audioAdvancedAt.current = Date.now();
             exoPlaying.current = !!e?.isPlaying;
             if (exoPlaying.current) markPlaying();
         },
@@ -233,15 +252,18 @@ export default function useStreamRecovery({
     // de audio y ninguna quedó seleccionada, se pasa a VLC, que sí las abre.
     const audioTimer = useRef(null);
     const audioMissing = useRef(false);
+    const audioSelected = useRef(false);
     useEffect(() => {
         audioMissing.current = false;
+        audioSelected.current = false;
         clearTimeout(audioTimer.current);
     }, [source?.url, engine, playerKey]);
     useEffect(() => () => clearTimeout(audioTimer.current), []);
     const handleAudioTracks = useCallback(e => {
         const tracks = e?.audioTracks;
         if (!Array.isArray(tracks) || !tracks.length) return;
-        audioMissing.current = !tracks.some(t => t.selected);
+        audioSelected.current = tracks.some(t => t.selected);
+        audioMissing.current = !audioSelected.current;
         clearTimeout(audioTimer.current);
         if (!audioMissing.current) return;
         // Margen: la selección puede llegar un instante después de la lista
@@ -252,6 +274,23 @@ export default function useStreamRecovery({
             setEngineOverride({ url: src.url, engine: 'vlc' });
         }, 1500);
     }, []);
+
+    // ── ExoPlayer se quedó mudo a mitad de la reproducción ──────────────
+    // El video sigue pero el audio dejó de salir, sin error (suele pasar en
+    // TS en vivo tras un salto de timestamps: ExoPlayer descarta el audio
+    // como "atrasado"). La primera vez se rearma el player, que vuelve a
+    // sincronizar; si a esa opción le vuelve a pasar → VLC, que no sufre esto.
+    const handleAudioStall = useCallback(() => {
+        const { current: ch, source: src } = live.current;
+        if (!ch || !src) return;
+        const times = (audioStalls.current[src.url] ?? 0) + 1;
+        audioStalls.current[src.url] = times;
+        console.log(`[BuriTV] ExoPlayer sin audio en ${ch.name} (${src.url}) · vez ${times}`);
+        attempts.current = 0;
+        setStatus('reconnecting');
+        if (times === 1) schedule(300, () => setPlayerKey(k => k + 1));
+        else schedule(300, () => setEngineOverride({ url: src.url, engine: 'vlc' }));
+    }, [schedule]);
 
     // ── Algo falló: decidir el siguiente paso ───────────────────────────
     const fail = useCallback(
@@ -379,6 +418,19 @@ export default function useStreamRecovery({
             if (st === 'playing' && src.type === 'web') return;
 
             if (exoPlaying.current) lastProgressAt.current = Date.now();
+
+            // Video avanzando sin audio (solo si la señal tiene audio)
+            if (
+                st === 'playing' &&
+                live.current.engine === 'exo' &&
+                exoPlaying.current &&
+                (audioSelected.current || audioRendered.current > 0) &&
+                Date.now() - audioAdvancedAt.current > AUDIO_STALL_MS
+            ) {
+                handleAudioStall();
+                return;
+            }
+
             const elapsed = Date.now() - lastProgressAt.current;
             const slow = live.current.slowMode;
             const limit =
@@ -392,7 +444,7 @@ export default function useStreamRecovery({
             if (elapsed > limit) fail(st === 'playing' ? 'stall' : 'timeout');
         }, WATCHDOG_MS);
         return () => clearInterval(iv);
-    }, [fail]);
+    }, [fail, handleAudioStall]);
 
     // ── Reintento manual / reinicio tras volver del background ──────────
     const retry = useCallback(() => {

@@ -5,6 +5,7 @@ import { FontAwesome6 } from '@react-native-vector-icons/fontawesome6';
 import { C } from '../constants/colors';
 import { styles } from '../styles/styles';
 import ChannelPlate from './ChannelPlate';
+import { matchText } from '../utils/matchText';
 import OptionSegments from './OptionSegments';
 
 function IconBtn({ icon, size = 18, onPress, style, label }) {
@@ -35,6 +36,7 @@ export default function MobileControls({
     channel,
     channelNumber,
     live,
+    match,
     sourceIndex,
     status,
     selectSource,
@@ -75,6 +77,7 @@ export default function MobileControls({
                             size="mobile"
                             number={channelNumber > 0 ? channelNumber : null}
                             channel={channel}
+                            sub={matchText(match)}
                             live={live}
                         />
                     )}

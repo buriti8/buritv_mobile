@@ -14,6 +14,7 @@ import useFavorites from './src/hooks/useFavorites';
 import useSlowMode from './src/hooks/useSlowMode';
 import useMultiView from './src/hooks/useMultiView';
 import useDisplayStatus from './src/hooks/useDisplayStatus';
+import useNowPlaying from './src/hooks/useNowPlaying';
 import LoadingScreen from './src/screens/LoadingScreen';
 import TVLayout from './src/screens/TVLayout';
 import MobileLayout from './src/screens/MobileLayout';
@@ -55,6 +56,8 @@ function IPTVPlayer() {
         loadM3U,
     } = useChannels();
     const { favorites, toggleFavorite } = useFavorites();
+    // Qué partido está dando cada canal (FotMob)
+    const nowPlaying = useNowPlaying();
     // Modo internet lento: automático, el usuario no lo ve ni lo maneja
     const {
         slowMode,
@@ -389,6 +392,7 @@ function IPTVPlayer() {
         toggleMute,
         favorites,
         toggleFavorite,
+        nowPlaying,
     };
 
     if (isTV) {

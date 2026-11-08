@@ -57,6 +57,7 @@ export default function TVLayout({
     toggleTheater,
     favorites,
     toggleFavorite,
+    nowPlaying,
     // Varios canales a la vez
     multi,
     multiProps,
@@ -71,19 +72,46 @@ export default function TVLayout({
     useEffect(() => {
         if (controlsHidden) setCtrlFocused(null);
     }, [controlsHidden, setCtrlFocused]);
-    const filter = useChannelFilter(channels, favorites);
+    const filter = useChannelFilter(channels, favorites, true, nowPlaying);
     const { filtering, clear } = filter;
     const [listH, setListH] = useState(0);
     // ← desde la lista lleva a la pestaña activa (o al buscador)
     const [filtersNode, setFiltersNode] = useState(null);
     // ↑ desde el buscador lleva al último canal de la lista
     const [lastRow, setLastRow] = useState(null);
-    // → desde cualquier canal entra directo a Play (no al botón más cercano)
+    // → desde cualquier canal entra directo a la opción que suena (si el
+    // canal tiene varias) o, si no, a Play; no al botón más cercano
     const [playId, setPlayId] = useState(null);
     useEffect(() => {
         const t = setTimeout(() => setPlayId(playNode ? findNodeHandle(playNode) : null), 200);
         return () => clearTimeout(t);
     }, [playNode]);
+    const [segNode, setSegNode] = useState(null);
+    const segId = segNode ? findNodeHandle(segNode) : null;
+    const rightTargetId = segId ?? playId;
+    const rightTargetNode = segNode ?? playNode;
+
+    // OK sobre el canal que ya suena (segunda vez) → pantalla completa.
+    // No se vuelve a elegir: eso cambiaría a la opción más estable.
+    const handleRowPress = useCallback(
+        ch => {
+            if (!multi.active && ch && ch.id === current?.id) {
+                if (paused) togglePause();
+                if (!theater) toggleTheater();
+                return;
+            }
+            selectChannel(ch);
+        },
+        [multi.active, current?.id, paused, togglePause, theater, toggleTheater, selectChannel],
+    );
+
+    // OK en pantalla completa solo muestra los controles: la misma tecla no
+    // debe llegar al botón que recibe el foco (salir de pantalla completa)
+    const pressGuardUntil = useRef(0);
+    const showControlsOnly = useCallback(() => {
+        pressGuardUntil.current = Date.now() + 700;
+        tvPing();
+    }, [tvPing]);
     const toggleRowFavorite = useCallback(ch => toggleFavorite(ch?.id), [toggleFavorite]);
     const toggleCurrentFavorite = useCallback(
         () => toggleFavorite(current?.id),
@@ -148,13 +176,14 @@ export default function TVLayout({
                                     currentId={current?.id}
                                     activeIds={multi.activeIds}
                                     favorites={favorites}
+                                    nowPlaying={nowPlaying}
                                     initialIndex={currentIndex}
                                     height={listH}
-                                    onSelect={selectChannel}
+                                    onSelect={handleRowPress}
                                     onToggleFavorite={toggleRowFavorite}
                                     onRowFocus={hideTvUi}
                                     leftTargetId={filtersNode}
-                                    rightTargetId={playId}
+                                    rightTargetId={rightTargetId}
                                     focusRef={focusListRef}
                                     onLastRow={setLastRow}
                                 />
@@ -210,24 +239,28 @@ export default function TVLayout({
                                     sourceIndex={sourceIndex}
                                     channelNumber={currentIndex + 1}
                                     live={status === 'playing'}
+                                    match={current ? nowPlaying?.[current.id] : null}
                                 />
                             </View>
                         </>
                     )}
-                    <ZapOSD osd={osd} channels={channels} />
+                    <ZapOSD osd={osd} channels={channels} nowPlaying={nowPlaying} />
                     {/* Pantalla completa sin controles: este receptor tiene el foco,
                         así ↑/↓ y ←/→ llegan al control remoto (canal / opción) y OK
-                        muestra los controles */}
+                        solo muestra los controles (sin pausar ni cambiar nada) */}
                     {controlsHidden && (
                         <Pressable
                             focusable
                             hasTVPreferredFocus
                             style={styles.tvKeyCatcher}
-                            onPress={tvPing}
+                            onPress={showControlsOnly}
                         />
                     )}
-                    {!theater && !multi.active && playNode && (
-                        <TVFocusGuideView style={styles.tvFocusBridge} destinations={[playNode]} />
+                    {!theater && !multi.active && rightTargetNode && (
+                        <TVFocusGuideView
+                            style={styles.tvFocusBridge}
+                            destinations={[rightTargetNode]}
+                        />
                     )}
                 </View>
                 {multi.active && (
@@ -247,13 +280,15 @@ export default function TVLayout({
                 )}
                 {!multi.active && !controlsHidden && (
                     <TVControlBar
-                        preferPlay={theater}
+                        preferExit={theater}
                         tvUiVisible={tvUiVisible}
                         insets={insets}
                         ctrlFocused={ctrlFocused}
                         setCtrlFocused={setCtrlFocused}
                         registerPlayBtn={registerPlayBtn}
                         registerTheaterBtn={registerTheaterBtn}
+                        onCurrentSeg={setSegNode}
+                        pressGuardUntil={pressGuardUntil}
                         paused={paused}
                         muted={muted}
                         channel={current}
@@ -292,6 +327,7 @@ const TVChannelList = React.memo(function TVChannelList({
     currentId,
     activeIds,
     favorites,
+    nowPlaying,
     initialIndex,
     height,
     onSelect,
@@ -471,6 +507,7 @@ const TVChannelList = React.memo(function TVChannelList({
                             index={row.index}
                             active={isActive(row.ch.id)}
                             favorite={favorites.has(row.ch.id)}
+                            match={nowPlaying?.[row.ch.id]}
                             hasTVPreferredFocus={!initialFocusDone && row.index === preferredIndex}
                             nextFocusUp={
                                 row.index === firstIndex ? leftTargetId ?? undefined : undefined

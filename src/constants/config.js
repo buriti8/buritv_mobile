@@ -20,6 +20,9 @@ export const HOT_UPDATER_URL =
 // Wikimedia y otros CDNs rechazan logos pedidos sin User-Agent
 export const LOGO_HEADERS = { 'User-Agent': 'BuriTV/1.0' };
 
+// Qué partido está dando cada canal (FotMob): cada cuánto se actualiza
+export const NOW_PLAYING_POLL_MS = 60000;
+
 export const TV_ROW_H = 50;
 export const TV_SECTION_H = 38;
 export const TV_HEADER_H = 60;
@@ -41,6 +44,9 @@ export const WATCHDOG_MS = 2000;
 // se deja de reintentar y se escala (otro motor u otra opción)
 export const FLAP_LIMIT = 3;
 export const FLAP_WINDOW_MS = 60000;
+// ExoPlayer con video avanzando pero sin entregar audio durante este tiempo
+// = se quedó mudo (pasa en algunas señales tras un salto de timestamps)
+export const AUDIO_STALL_MS = 5000;
 
 // ── Varios canales a la vez ──────────────────────────────────────────────
 // Cada recuadro es un player propio con su decodificador: un celular aguanta
