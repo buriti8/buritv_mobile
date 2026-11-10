@@ -22,6 +22,14 @@ export const LOGO_HEADERS = { 'User-Agent': 'BuriTV/1.0' };
 
 // Qué partido está dando cada canal (FotMob): cada cuánto se actualiza
 export const NOW_PLAYING_POLL_MS = 60000;
+// Programación de cada canal: cada cuánto se pide la guía y cada cuánto se
+// recalcula "Ahora / Sigue" (para pasar al siguiente programa a tiempo)
+export const EPG_POLL_MS = 10 * 60 * 1000;
+export const EPG_TICK_MS = 30000;
+// Streamers (Twitch, Kick, YouTube): si están en vivo y con qué título
+export const STREAMS_POLL_MS = 60000;
+// La página de YouTube pesa ~1,3 MB: en el celular se consulta menos seguido
+export const STREAMS_YT_TTL_MS = 5 * 60 * 1000;
 
 export const TV_ROW_H = 50;
 export const TV_SECTION_H = 38;

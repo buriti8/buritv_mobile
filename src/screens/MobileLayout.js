@@ -54,6 +54,7 @@ export default function MobileLayout({
     favorites,
     toggleFavorite,
     nowPlaying,
+    channelInfo,
     // Varios canales a la vez
     multi,
     multiProps,
@@ -222,7 +223,7 @@ export default function MobileLayout({
                     channel={current}
                     channelNumber={currentIndex + 1}
                     live={status === 'playing'}
-                    match={current ? nowPlaying?.[current.id] : null}
+                    info={current ? channelInfo?.[current.id] : null}
                     sourceIndex={sourceIndex}
                     status={status}
                     selectSource={selectSource}
@@ -367,7 +368,7 @@ export default function MobileLayout({
                                             : row.ch.id === current?.id
                                     }
                                     favorite={favorites.has(row.ch.id)}
-                                    match={nowPlaying?.[row.ch.id]}
+                                    info={channelInfo?.[row.ch.id]}
                                     onPress={handlePickChannel}
                                     onLongPress={handleToggleFavorite}
                                 />

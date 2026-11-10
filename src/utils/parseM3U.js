@@ -15,6 +15,7 @@
  *    mismo nombre sin el sufijo "(Opción N)", se agrupan en un solo canal
  *    con `sources` en el orden en que aparecen.
  */
+import { twitchLogin } from './streams';
 
 const WEB_URL_RE = /\/embed\/|\.html?(\?|$)/i;
 const STREAM_URL_RE = /\.(m3u8?|ts|mpd|mp4|flv)(\?|$)/i;
@@ -84,13 +85,18 @@ export default function parseM3U(data) {
             }
             if (!channel.logo && e.logo) channel.logo = e.logo;
 
+            const type =
+                WEB_URL_RE.test(line) || (e.type === 'web' && !STREAM_URL_RE.test(line)) ? 'web' : 'stream';
+            // Twitch se reproduce con ExoPlayer (su señal HLS se pide al
+            // reproducir, ver PlayerView); `page` guarda el embebido, que
+            // queda de respaldo si su API cambia
+            const twitch = type === 'web' ? twitchLogin(line) : null;
             channel.sources.push({
                 url: line,
                 label: opt ? `Opción ${opt[1]}` : `Opción ${channel.sources.length + 1}`,
-                type:
-                    WEB_URL_RE.test(line) || (e.type === 'web' && !STREAM_URL_RE.test(line))
-                        ? 'web'
-                        : 'stream',
+                type: twitch ? 'stream' : type,
+                twitch,
+                page: twitch ? line : null,
                 vlcOpts: currentVlcOpts.length ? currentVlcOpts : null,
                 // Motor forzado desde la lista (tvg-engine="vlc"): para señales
                 // que el decodificador por hardware de ExoPlayer muestra mal

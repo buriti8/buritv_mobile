@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { NOW_PLAYING_POLL_MS } from '../constants/config';
 import { getNowPlaying } from '../utils/nowPlaying';
+import { share } from '../utils/stable';
 
 const EMPTY = {};
 
@@ -20,7 +21,8 @@ export default function useNowPlaying() {
             clearTimeout(timer);
             try {
                 const channels = await getNowPlaying();
-                if (alive) setByChannel(Object.keys(channels).length ? channels : EMPTY);
+                // Si no cambió nada, queda el mismo objeto y no se vuelve a pintar
+                if (alive) setByChannel((prev) => (Object.keys(channels).length ? share(prev, channels) : EMPTY));
             } catch {}
             if (alive && AppState.currentState === 'active') {
                 timer = setTimeout(tick, NOW_PLAYING_POLL_MS);

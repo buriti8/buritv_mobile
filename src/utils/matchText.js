@@ -1,7 +1,7 @@
 const pad = (n) => String(n).padStart(2, '0');
 
 // "12:30 p. m." en la hora del equipo (sin depender de Intl)
-function clock(ms) {
+export function clock(ms) {
     const d = new Date(ms);
     const h = d.getHours();
     return `${h % 12 || 12}:${pad(d.getMinutes())} ${h < 12 ? 'a. m.' : 'p. m.'}`;

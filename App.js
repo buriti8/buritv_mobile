@@ -15,6 +15,10 @@ import useSlowMode from './src/hooks/useSlowMode';
 import useMultiView from './src/hooks/useMultiView';
 import useDisplayStatus from './src/hooks/useDisplayStatus';
 import useNowPlaying from './src/hooks/useNowPlaying';
+import useEpg from './src/hooks/useEpg';
+import useStreams from './src/hooks/useStreams';
+import { buildChannelInfo } from './src/utils/channelInfo';
+import { share } from './src/utils/stable';
 import LoadingScreen from './src/screens/LoadingScreen';
 import TVLayout from './src/screens/TVLayout';
 import MobileLayout from './src/screens/MobileLayout';
@@ -58,6 +62,17 @@ function IPTVPlayer() {
     const { favorites, toggleFavorite } = useFavorites();
     // Qué partido está dando cada canal (FotMob)
     const nowPlaying = useNowPlaying();
+    // Programación de cada canal (Ahora / Sigue) y streamers en vivo
+    const epg = useEpg();
+    const streams = useStreams(channels);
+    // Lo que va debajo del nombre de cada canal: partido > streamer > guía
+    // (los espectadores cambian cada minuto, pero "42k" no: lo que queda igual
+    // conserva su objeto y esas filas no se vuelven a pintar)
+    const channelInfoRef = useRef({});
+    const channelInfo = useMemo(
+        () => (channelInfoRef.current = share(channelInfoRef.current, buildChannelInfo(channels, nowPlaying, streams, epg))),
+        [channels, nowPlaying, streams, epg],
+    );
     // Modo internet lento: automático, el usuario no lo ve ni lo maneja
     const {
         slowMode,
@@ -393,6 +408,7 @@ function IPTVPlayer() {
         favorites,
         toggleFavorite,
         nowPlaying,
+        channelInfo,
     };
 
     if (isTV) {

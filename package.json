@@ -16,6 +16,7 @@
         "@react-native-vector-icons/fontawesome": "^13.1.0",
         "@react-native-vector-icons/fontawesome6": "^13.1.2",
         "hot-updater": "^0.30.11",
+        "pako": "2.1.0",
         "patch-package": "^8.0.1",
         "react": "19.1.0",
         "react-native": "npm:react-native-tvos@0.81.0-0",

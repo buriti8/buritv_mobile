@@ -58,6 +58,7 @@ export default function TVLayout({
     favorites,
     toggleFavorite,
     nowPlaying,
+    channelInfo,
     // Varios canales a la vez
     multi,
     multiProps,
@@ -176,7 +177,7 @@ export default function TVLayout({
                                     currentId={current?.id}
                                     activeIds={multi.activeIds}
                                     favorites={favorites}
-                                    nowPlaying={nowPlaying}
+                                    channelInfo={channelInfo}
                                     initialIndex={currentIndex}
                                     height={listH}
                                     onSelect={handleRowPress}
@@ -239,12 +240,12 @@ export default function TVLayout({
                                     sourceIndex={sourceIndex}
                                     channelNumber={currentIndex + 1}
                                     live={status === 'playing'}
-                                    match={current ? nowPlaying?.[current.id] : null}
+                                    info={current ? channelInfo?.[current.id] : null}
                                 />
                             </View>
                         </>
                     )}
-                    <ZapOSD osd={osd} channels={channels} nowPlaying={nowPlaying} />
+                    <ZapOSD osd={osd} channels={channels} channelInfo={channelInfo} />
                     {/* Pantalla completa sin controles: este receptor tiene el foco,
                         así ↑/↓ y ←/→ llegan al control remoto (canal / opción) y OK
                         solo muestra los controles (sin pausar ni cambiar nada) */}
@@ -327,7 +328,7 @@ const TVChannelList = React.memo(function TVChannelList({
     currentId,
     activeIds,
     favorites,
-    nowPlaying,
+    channelInfo,
     initialIndex,
     height,
     onSelect,
@@ -507,7 +508,7 @@ const TVChannelList = React.memo(function TVChannelList({
                             index={row.index}
                             active={isActive(row.ch.id)}
                             favorite={favorites.has(row.ch.id)}
-                            match={nowPlaying?.[row.ch.id]}
+                            info={channelInfo?.[row.ch.id]}
                             hasTVPreferredFocus={!initialFocusDone && row.index === preferredIndex}
                             nextFocusUp={
                                 row.index === firstIndex ? leftTargetId ?? undefined : undefined

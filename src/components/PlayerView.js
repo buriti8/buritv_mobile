@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { View, Text, ActivityIndicator, Pressable } from 'react-native';
 import Video from 'react-native-video';
 import { VLCPlayer } from 'react-native-vlc-media-player';
@@ -7,6 +7,7 @@ import { isTV } from '../constants/config';
 import { C } from '../constants/colors';
 import { styles } from '../styles/styles';
 import WebPlayerView from './WebPlayerView';
+import { getTwitchUrl } from '../utils/streams';
 
 // Buffer pensado para TV en vivo en equipos modestos: arranca rápido
 // (2.5s), aguanta microcortes, y no acumula más de 30s (en vivo no sirve
@@ -43,14 +44,57 @@ const VLC_SLOW_OPTS = ['--network-caching=8000', '--live-caching=8000'];
 const SWITCH_SETTLE_MS = 350;
 // Sin el "LIVE" propio de react-native-video: la app ya muestra el suyo
 const EXO_CONTROLS_STYLES = { hideLiveBadge: true };
+// Twitch sin transmitir: se reporta como señal caída (HTTP 404 de ExoPlayer),
+// así la recuperación pasa directo a otra opción
+const TWITCH_OFFLINE_ERROR = { error: { errorCode: 2004, errorString: 'Twitch: no está en vivo' } };
+
+/**
+ * Twitch: la URL de su señal HLS se pide al reproducir (lleva un permiso que
+ * vence), de nuevo en cada reintento (playerKey). Devuelve
+ * { ready, url, fallback }: sin `ready` todavía se está pidiendo; `fallback`
+ * = su API falló y se usa el reproductor embebido (WebView).
+ */
+function useTwitchUrl(source, playerKey, onError) {
+    const login = source?.twitch || null;
+    const key = login ? `${login}|${playerKey}` : null;
+    const [res, setRes] = useState({ key: null, url: null, fallback: false });
+    const onErrorRef = useRef(onError);
+    onErrorRef.current = onError;
+    useEffect(() => {
+        if (!key) return;
+        let cancelled = false;
+        getTwitchUrl(login)
+            .then(url => {
+                if (cancelled) return;
+                setRes({ key, url, fallback: false });
+                if (!url) onErrorRef.current?.(TWITCH_OFFLINE_ERROR);
+            })
+            .catch(e => {
+                if (cancelled) return;
+                console.log(`[BuriTV] Twitch ${login}: ${e.message}; se usa el embebido`);
+                setRes({ key, url: null, fallback: true });
+            });
+        return () => {
+            cancelled = true;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [key]);
+    if (!key) return { ready: true, url: source?.url, fallback: false };
+    return res.key === key ? { ready: true, url: res.url, fallback: res.fallback } : { ready: false };
+}
 
 /**
  * Reproduce la opción actual con el motor que decidió useStreamRecovery:
  *  - 'exo' → ExoPlayer (react-native-video), decodificación por hardware
  *  - 'vlc' → VLC, respaldo para formatos que ExoPlayer no soporta
  *  - 'web' → WebView para embeds
+ * Twitch va por ExoPlayer/VLC con su señal HLS (useTwitchUrl).
+ * Con React.memo: mostrar u ocultar los controles, o una consulta de la guía,
+ * no vuelven a pasar por el reproductor.
  */
-export default function PlayerView({
+export default React.memo(PlayerView);
+
+function PlayerView({
     channel,
     source,
     sourceIndex,
@@ -90,6 +134,34 @@ export default function PlayerView({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [source?.url, engine, playerKey]);
 
+    const twitch = useTwitchUrl(
+        shown.source,
+        shown.playerKey,
+        settledError(shown, source, engine, playerKey, onError),
+    );
+
+    // La misma fuente para ExoPlayer mientras no cambie la señal: un objeto
+    // nuevo en cada pintada se mandaba otra vez al reproductor nativo
+    const exoUrl = twitch.ready && !twitch.fallback ? twitch.url : null;
+    const exoSource = useMemo(
+        () =>
+            exoUrl
+                ? {
+                      uri: exoUrl,
+                      type: /\.m3u8(\?|$)/i.test(exoUrl) ? 'm3u8' : undefined,
+                      minLoadRetryCount: 3,
+                      bufferConfig: slowMode ? EXO_BUFFER_SLOW : EXO_BUFFER,
+                  }
+                : null,
+        [exoUrl, slowMode],
+    );
+    const vlcSource = useMemo(() => (exoUrl ? { uri: exoUrl } : null), [exoUrl]);
+    const shownVlcOpts = shown.source?.vlcOpts;
+    const vlcInitOptions = useMemo(() => {
+        const base = shownVlcOpts ? shownVlcOpts.map(o => `--${o}`) : vlcGlobalOpts;
+        return slowMode ? [...(base || []), ...VLC_SLOW_OPTS] : base;
+    }, [shownVlcOpts, vlcGlobalOpts, slowMode]);
+
     if (!source) return null;
     // Mientras el player viejo sigue montado, sus eventos no cuentan para la señal nueva
     const settled =
@@ -106,32 +178,27 @@ export default function PlayerView({
     // (al cambiar el modo lento, App llama a retry(): sube playerKey y el
     // player se rearma con el buffer/caché nuevos)
     const key = `${shown.engine}-${shown.source.url}-${shown.playerKey}`;
-    const vlcOpts = shown.source.vlcOpts
-        ? shown.source.vlcOpts.map(o => `--${o}`)
-        : vlcGlobalOpts;
+    // Twitch: la señal que se pidió (o el embebido, si su API falló)
+    const webUrl = twitch.fallback ? shown.source.page : shown.engine === 'web' ? shown.source.url : null;
+    const streamReady = !!exoSource;
 
     return (
         <>
-            {shown.engine === 'web' && (
+            {webUrl && (
                 <WebPlayerView
                     key={key}
-                    url={shown.source.url}
+                    url={webUrl}
                     muted={muted}
                     onLoaded={onPlaying}
                     onError={onError}
                 />
             )}
 
-            {shown.engine === 'exo' && (
+            {shown.engine === 'exo' && streamReady && (
                 <Video
                     key={key}
                     style={styles.player}
-                    source={{
-                        uri: shown.source.url,
-                        type: /\.m3u8(\?|$)/i.test(shown.source.url) ? 'm3u8' : undefined,
-                        minLoadRetryCount: 3,
-                        bufferConfig: slowMode ? EXO_BUFFER_SLOW : EXO_BUFFER,
-                    }}
+                    source={exoSource}
                     resizeMode="contain"
                     maxBitRate={maxBitRate}
                     // Velocidad medida al descargar: alimenta la detección
@@ -155,11 +222,11 @@ export default function PlayerView({
                 />
             )}
 
-            {shown.engine === 'vlc' && (
+            {shown.engine === 'vlc' && streamReady && (
                 <VLCPlayer
                     key={key}
                     style={styles.player}
-                    source={{ uri: shown.source.url }}
+                    source={vlcSource}
                     paused={paused}
                     muted={muted}
                     playInBackground={background}
@@ -167,7 +234,7 @@ export default function PlayerView({
                     onError={onError}
                     onStopped={onStopped}
                     onEnd={onStopped}
-                    initOptions={slowMode ? [...vlcOpts, ...VLC_SLOW_OPTS] : vlcOpts}
+                    initOptions={vlcInitOptions}
                 />
             )}
 
@@ -193,6 +260,16 @@ export default function PlayerView({
             )}
         </>
     );
+}
+
+/** onError que solo cuenta si lo montado es lo que se pidió (como `guard`). */
+function settledError(shown, source, engine, playerKey, onError) {
+    const settled =
+        !!source &&
+        shown.source?.url === source.url &&
+        shown.engine === engine &&
+        shown.playerKey === playerKey;
+    return settled ? onError : undefined;
 }
 
 function StatusOverlay({ status, channel, sourceIndex, compact, onRetry }) {

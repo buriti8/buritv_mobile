@@ -1,0 +1,27 @@
+/**
+ * Fuentes de la programación de cada canal (tvg-id), en orden de preferencia.
+ * Igual que buritv_web/relay/epg-map.json:
+ *  - "movistar:<LCH…>"  guía de Movistar TV Colombia
+ *  - "claro:<id>"       guía de Claro Colombia (devportal.siba.com.co)
+ *  - "tapkit:<feed>"    guía de Warner (TNT Sports)
+ *  - "xmltv:<archivo>:<canal>"  https://epgshare01.online/epgshare01/epg_ripper_<archivo>.xml.gz
+ */
+export const EPG_MAP = {
+    espn: ['movistar:LCH2722', 'claro:988', 'xmltv:CO1:ESPN.co'],
+    'espn-2': ['movistar:LCH2720', 'claro:998', 'xmltv:CO1:ESPN.2.co'],
+    'espn-3': ['movistar:LCH2828', 'claro:1552', 'xmltv:CO1:ESPN.3.co'],
+    'espn-4': ['movistar:LCH3867', 'claro:496', 'xmltv:CO1:ESPN.4.co'],
+    'espn-5': ['movistar:LCH2743', 'claro:508', 'xmltv:CO1:ESPN.5.co'],
+    'espn-6': ['movistar:LCH2726', 'claro:858', 'xmltv:CO1:ESPN.6.HD.co'],
+    'espn-7': ['movistar:LCH2729', 'claro:888', 'xmltv:CO1:ESPN.7.HD.co'],
+    dsports: ['xmltv:DIRECTVSPORTS1:DSPORTS.(ARG).dtvsp'],
+    'dsports-2': ['xmltv:DIRECTVSPORTS1:DSPORTS.2.HD.dtvsp'],
+    'dsports-plus': ['xmltv:DIRECTVSPORTS1:DSPORTS.+.HD.dtvsp'],
+    'win-sports': ['movistar:LCH2761', 'claro:953', 'xmltv:CO1:Win.Sports.co'],
+    'win-sports-plus': ['movistar:LCH3972', 'xmltv:CO1:Win.Sports+.co'],
+    caracol: ['claro:402', 'claro:394'],
+    rcn: ['movistar:LCH2738', 'claro:400', 'xmltv:CO1:RCN.co'],
+    'tyc-sports': ['xmltv:AR1:Canal.TyC.Sports.ar'],
+    'adult-swin': ['movistar:LCH2639', 'claro:681', 'xmltv:CO1:AdultSwim.co'],
+    'tnt-sports': ['tapkit:TNTSPO_AR'],
+};
