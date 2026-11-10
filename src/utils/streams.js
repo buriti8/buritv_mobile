@@ -11,7 +11,8 @@
  * Es la misma lógica de buritv_web/relay/streams.js.
  *
  * getStreams(channels) → { [tvg-id]: estado }   (en vivo si alguna opción lo está)
- *   estado = { platform, live, title, viewers, game }
+ *   estado = { platform, live, title, viewers, game, multi? }
+ *   (multistream: viewers es la suma; multi = [{ platform, viewers }] por plataforma)
  */
 import { STREAMS_POLL_MS, STREAMS_YT_TTL_MS } from '../constants/config';
 import { getJson, getText, query } from './http';
@@ -212,11 +213,26 @@ export async function getStreams(channels) {
     if (!list.length) return {};
     await ensure(list);
     const out = {};
+    const liveBy = {}; // channelId → { 'plataforma:handle': estado } de las opciones en vivo
     for (const s of list) {
-        const data = cache.get(`${s.platform}:${s.handle}`)?.data;
+        const key = `${s.platform}:${s.handle}`;
+        const data = cache.get(key)?.data;
         if (!data) continue;
         // El canal: la primera opción en vivo; si ninguna, la primera
         if (!out[s.channelId] || (data.live && !out[s.channelId].live)) out[s.channelId] = data;
+        // (la misma cuenta en dos URLs cuenta una vez)
+        if (data.live) (liveBy[s.channelId] ||= {})[key] = data;
+    }
+    // Multistream (p. ej. Twitch + YouTube a la vez): se suman los espectadores
+    for (const [id, byKey] of Object.entries(liveBy)) {
+        const lives = Object.values(byKey);
+        if (lives.length < 2) continue;
+        const counted = lives.filter((d) => d.viewers != null);
+        out[id] = {
+            ...out[id],
+            viewers: counted.length ? counted.reduce((n, d) => n + d.viewers, 0) : null,
+            multi: lives.map((d) => ({ platform: d.platform, viewers: d.viewers ?? null })),
+        };
     }
     return out;
 }
