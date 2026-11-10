@@ -104,14 +104,31 @@ const AUTOPLAY_JS = `
             try { window.ReactNativeWebView.postMessage('buri:embedonly:' + location.href); } catch (e) {}
         }
 
-        // Sin <video> en el frame principal: si hay un único iframe, entrar
-        // (lo hace la app, que así permite ese dominio: el resto de las
-        // navegaciones a otros dominios se bloquean por ser publicidad)
-        if (!vids.length && tries === 4 && !window.__buriMode) {
-            var frames = document.querySelectorAll('iframe[src^="http"]');
-            if (frames.length === 1 && frames[0].src !== location.href) {
+        // Sin <video> en el frame principal: si hay un único iframe que hace
+        // de reproductor, entrar (lo hace la app, que así permite ese dominio:
+        // el resto de las navegaciones a otros dominios se bloquean por ser
+        // publicidad). En TV es imprescindible: el JS de la app no llega a
+        // iframes de otro origen, y sin touch el video queda en pausa o mudo.
+        // Cuenta solo los iframes visibles y grandes: thedaddy.li (ESPN
+        // PREMIUM) envuelve el de la18hd.su junto a iframes ocultos de
+        // tracking (crwdcntrl, javascript:false) que antes impedían el salto.
+        // Se reintenta unos segundos por si el iframe lo agrega un script.
+        if (!vids.length && tries >= 4 && tries <= 15 && !window.__buriMode) {
+            var all = Array.prototype.filter.call(
+                document.querySelectorAll('iframe[src^="http"]'),
+                function (f) { return f.src !== location.href; }
+            );
+            var vw = window.innerWidth || 1, vh = window.innerHeight || 1;
+            var big = all.filter(function (f) {
+                var r = f.getBoundingClientRect();
+                var cs = getComputedStyle(f);
+                return cs.display !== 'none' && cs.visibility !== 'hidden' &&
+                    r.width * r.height >= vw * vh * 0.2;
+            });
+            var target = big.length === 1 ? big[0] : (all.length === 1 ? all[0] : null);
+            if (target) {
                 clearInterval(timer);
-                try { window.ReactNativeWebView.postMessage('buri:jump:' + frames[0].src); } catch (e) {}
+                try { window.ReactNativeWebView.postMessage('buri:jump:' + target.src); } catch (e) {}
                 return;
             }
         }
