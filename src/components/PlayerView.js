@@ -155,8 +155,23 @@ function PlayerView({
                 : null,
         [exoUrl, slowMode],
     );
-    const vlcSource = useMemo(() => (exoUrl ? { uri: exoUrl } : null), [exoUrl]);
     const shownVlcOpts = shown.source?.vlcOpts;
+    // Las #EXTVLCOPT propias de la opción se pasan como opciones del media
+    // (":clave=valor"): el prop `initOptions` de VLCPlayer no llega al nativo,
+    // y así funcionan p. ej. audio-desync para señales con audio desfasado.
+    const vlcSource = useMemo(
+        () =>
+            exoUrl
+                ? {
+                      uri: exoUrl,
+                      // (el nativo descarta la última opción de la lista: se agrega una inocua al final)
+                      ...(shownVlcOpts?.length && {
+                          mediaOptions: [...shownVlcOpts.map(o => `:${o}`), ':no-sub-autodetect-file'],
+                      }),
+                  }
+                : null,
+        [exoUrl, shownVlcOpts],
+    );
     const vlcInitOptions = useMemo(() => {
         const base = shownVlcOpts ? shownVlcOpts.map(o => `--${o}`) : vlcGlobalOpts;
         return slowMode ? [...(base || []), ...VLC_SLOW_OPTS] : base;

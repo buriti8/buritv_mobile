@@ -26,7 +26,7 @@ export const plate = StyleSheet.create({
         borderRadius: 8,
     },
     plateSm: {
-        height: 34,
+        height: 44,
         borderRadius: 5,
     },
 
@@ -99,6 +99,7 @@ export const plate = StyleSheet.create({
         paddingRight: 28,
     },
     bodySm: {
+        paddingVertical: 6,
         paddingLeft: 9,
         paddingRight: 11,
     },

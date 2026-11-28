@@ -13,6 +13,8 @@ const { BuriSystem } = NativeModules;
 const SLOP = 10;
 const TAP_MAX_MS = 500;
 const HUD_HIDE_MS = 900;
+// Alto (dp) de la franja superior del video donde deslizar NO ajusta volumen/brillo
+const TOP_DEAD_ZONE = 64;
 
 const clamp = v => Math.min(1, Math.max(0, v));
 
@@ -50,16 +52,20 @@ export default function VideoGestureLayer({ onTap }) {
                 onPanResponderTerminationRequest: () => false,
                 onPanResponderGrant: e => {
                     const kind = e.nativeEvent.locationX < size.current.w / 2 ? 'brightness' : 'volume';
-                    const g = { kind, start: null, active: false, dy0: 0, at: Date.now() };
+                    // Zona de arriba (hasta la altura de la placa del canal): no ajusta
+                    // nada, así bajar desde el borde para ver las notificaciones no
+                    // cambia el brillo ni el volumen
+                    const blocked = e.nativeEvent.locationY < TOP_DEAD_ZONE;
+                    const g = { kind, start: null, active: false, blocked, dy0: 0, at: Date.now() };
                     gesture.current = g;
-                    if (!BuriSystem) return;
+                    if (!BuriSystem || blocked) return;
                     // Valor de partida: el actual del sistema
                     const read = kind === 'volume' ? BuriSystem.getVolume() : BuriSystem.getBrightness();
                     read.then(v => (g.start = v)).catch(() => (g.start = 0.5));
                 },
                 onPanResponderMove: (e, gs) => {
                     const g = gesture.current;
-                    if (!BuriSystem) return;
+                    if (!BuriSystem || g.blocked) return;
                     if (!g.active) {
                         // Solo cuenta un deslizamiento más vertical que horizontal
                         if (Math.abs(gs.dy) < SLOP || Math.abs(gs.dy) < Math.abs(gs.dx)) return;

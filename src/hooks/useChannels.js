@@ -144,7 +144,14 @@ export default function useChannels() {
 
     // La fuente actual reprodujo bien → preferirla (y su motor) la próxima vez
     const rememberSource = useCallback((channelId, index, engine) => {
-        saveSourcePref(channelId, index);
+        // Si ya hay una opción recordada, un salto automático a otra (porque la
+        // recordada tardó o se cayó) NO la reemplaza: sigue siendo la tuya.
+        // Solo se aprende la opción que suena cuando todavía no hay ninguna.
+        const saved = sourcePrefs.current[channelId];
+        const chSources = currentRef.current?.id === channelId ? currentRef.current.sources : null;
+        const savedValid =
+            Number.isInteger(saved) && saved >= 0 && (!chSources || saved < chSources.length);
+        if (!savedValid) saveSourcePref(channelId, index);
         const url = currentRef.current?.sources[index]?.url;
         if (url && (engine === 'exo' || engine === 'vlc') && enginePrefs.current[url] !== engine) {
             enginePrefs.current = { ...enginePrefs.current, [url]: engine };

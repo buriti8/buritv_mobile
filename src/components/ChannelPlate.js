@@ -64,12 +64,6 @@ export default function ChannelPlate({ number, channel, sub, live, warn, size = 
                     </View>
                 )}
             </View>
-            {live && (
-                <View style={[s.live, small && s.liveSm]}>
-                    <View style={s.liveDot} />
-                    <Text style={[s.liveText, small && s.liveTextSm]}>En vivo</Text>
-                </View>
-            )}
         </View>
     );
 }

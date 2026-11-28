@@ -269,27 +269,21 @@ export default function MobileLayout({
                                     <Text style={styles.nowTitle} numberOfLines={1}>
                                         {current.name}
                                     </Text>
-                                    <View style={styles.nowStatus}>
-                                        <View
-                                            style={[
-                                                styles.nowStatusDot,
-                                                status === 'playing' && styles.nowStatusDotLive,
-                                                status === 'failed' && styles.signalBad,
-                                            ]}
-                                        />
-                                        <Text
-                                            style={[
-                                                styles.nowSub,
-                                                status === 'playing' && styles.nowSubLive,
-                                            ]}
-                                        >
-                                            {status === 'playing'
-                                                ? 'En vivo'
-                                                : status === 'failed'
-                                                ? 'Sin señal, seguimos intentando'
-                                                : 'Conectando…'}
-                                        </Text>
-                                    </View>
+                                    {status !== 'playing' && (
+                                        <View style={styles.nowStatus}>
+                                            <View
+                                                style={[
+                                                    styles.nowStatusDot,
+                                                    status === 'failed' && styles.signalBad,
+                                                ]}
+                                            />
+                                            <Text style={styles.nowSub}>
+                                                {status === 'failed'
+                                                    ? 'Sin señal, seguimos intentando'
+                                                    : 'Conectando…'}
+                                            </Text>
+                                        </View>
+                                    )}
                                 </View>
                                 <Pressable
                                     onPress={onEnterMulti}
