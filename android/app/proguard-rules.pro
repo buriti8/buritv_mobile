@@ -8,3 +8,17 @@
 #   http://developer.android.com/guide/developing/tools/proguard.html
 
 # Add any project specific keep options here:
+
+# VLC: libvlc llama a sus clases Java desde código nativo (JNI)
+-keep class org.videolan.** { *; }
+-dontwarn org.videolan.**
+-keep class com.yuanzhou.vlc.** { *; }
+
+# Módulos nativos propios (BuriPip, BuriSystem)
+-keep class com.buritv.** { *; }
+
+# Hot Updater: el bundle se carga por reflexión
+-keep class com.hotupdater.** { *; }
+
+# OneSignal (opentelemetry): anotación solo de compilación
+-dontwarn com.google.auto.value.**

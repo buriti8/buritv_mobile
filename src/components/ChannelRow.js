@@ -72,6 +72,8 @@ const ChannelRow = React.memo(
                             source={{ uri: item.logo, headers: LOGO_HEADERS }}
                             style={styles.logoImg}
                             resizeMode="contain"
+                            // Decodifica el logo al tamaño en que se ve (vienen de hasta 500 px)
+                            resizeMethod="resize"
                             onError={() => setLogoError(true)}
                         />
                     ) : (

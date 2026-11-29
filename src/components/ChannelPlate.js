@@ -39,6 +39,8 @@ export default function ChannelPlate({ number, channel, sub, live, warn, size = 
                             source={{ uri: channel.logo, headers: LOGO_HEADERS }}
                             style={s.logoImg}
                             resizeMode="contain"
+                            // Decodifica el logo al tamaño en que se ve (vienen de hasta 500 px)
+                            resizeMethod="resize"
                             onError={() => setLogoError(true)}
                         />
                     </View>

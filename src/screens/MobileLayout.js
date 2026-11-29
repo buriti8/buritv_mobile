@@ -168,6 +168,34 @@ export default function MobileLayout({
     );
 
     const handleToggleFavorite = useCallback(ch => toggleFavorite(ch?.id), [toggleFavorite]);
+
+    const multiActive = multi.active;
+    const multiIds = multi.activeIds;
+    const currentChId = current?.id;
+    const renderRow = useCallback(
+        ({ item: row }) =>
+            row.type === 'header' ? (
+                <SectionHeader
+                    title={row.title}
+                    count={row.count}
+                    first={row.first}
+                    collapsed={collapsed.has(row.title)}
+                    onToggle={() => toggleGroup(row.title)}
+                    height={MOBILE_SECTION_H}
+                />
+            ) : (
+                <ChannelRow
+                    item={row.ch}
+                    index={row.index}
+                    active={multiActive ? multiIds.has(row.ch.id) : row.ch.id === currentChId}
+                    favorite={favorites.has(row.ch.id)}
+                    info={channelInfo?.[row.ch.id]}
+                    onPress={handlePickChannel}
+                    onLongPress={handleToggleFavorite}
+                />
+            ),
+        [collapsed, toggleGroup, multiActive, multiIds, currentChId, favorites, channelInfo, handlePickChannel, handleToggleFavorite],
+    );
     const isFav = !!current && favorites.has(current.id);
 
     // Picture-in-Picture: solo el video. El player se queda en el mismo lugar
@@ -336,38 +364,19 @@ export default function MobileLayout({
                         contentContainerStyle={styles.listContent}
                         showsVerticalScrollIndicator={false}
                         initialNumToRender={14}
+                        // Pocas pantallas montadas fuera de la vista (por
+                        // defecto son 10 arriba y 10 abajo: toda la lista
+                        // con sus logos quedaba en memoria)
+                        windowSize={5}
+                        maxToRenderPerBatch={8}
+                        removeClippedSubviews
                         keyboardShouldPersistTaps="handled"
                         keyboardDismissMode="on-drag"
                         extraData={favorites}
                         ListEmptyComponent={
                             <EmptyResults query={filter.query.trim()} onClear={filter.clear} />
                         }
-                        renderItem={({ item: row }) =>
-                            row.type === 'header' ? (
-                                <SectionHeader
-                                    title={row.title}
-                                    count={row.count}
-                                    first={row.first}
-                                    collapsed={collapsed.has(row.title)}
-                                    onToggle={() => toggleGroup(row.title)}
-                                    height={MOBILE_SECTION_H}
-                                />
-                            ) : (
-                                <ChannelRow
-                                    item={row.ch}
-                                    index={row.index}
-                                    active={
-                                        multi.active
-                                            ? multi.activeIds.has(row.ch.id)
-                                            : row.ch.id === current?.id
-                                    }
-                                    favorite={favorites.has(row.ch.id)}
-                                    info={channelInfo?.[row.ch.id]}
-                                    onPress={handlePickChannel}
-                                    onLongPress={handleToggleFavorite}
-                                />
-                            )
-                        }
+                        renderItem={renderRow}
                     />
                 </View>
             )}

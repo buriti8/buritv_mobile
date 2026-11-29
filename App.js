@@ -371,24 +371,40 @@ function IPTVPlayer() {
         ],
     );
 
+    // Lo que comparten los recuadros de varios canales (mismos objetos entre
+    // pintadas: los recuadros y las listas están memoizados)
+    const multiProps = useMemo(
+        () => ({
+            muted: userMuted,
+            paused,
+            vlcGlobalOpts,
+            slowMode,
+            rankSources,
+            getEnginePref,
+            rememberSource,
+            recordSourceResult,
+            reportStall,
+            reportBandwidth,
+        }),
+        [
+            userMuted,
+            paused,
+            vlcGlobalOpts,
+            slowMode,
+            rankSources,
+            getEnginePref,
+            rememberSource,
+            recordSourceResult,
+            reportStall,
+            reportBandwidth,
+        ],
+    );
+    const multiForLayout = useMemo(() => ({ ...multi, exit: exitMulti }), [multi, exitMulti]);
+
     if (loading || !slowModeReady) return <LoadingScreen error={loadError} onRetry={retryLoad} />;
 
-    // Lo que comparten los recuadros de varios canales
-    const multiProps = {
-        muted: userMuted,
-        paused,
-        vlcGlobalOpts,
-        slowMode,
-        rankSources,
-        getEnginePref,
-        rememberSource,
-        recordSourceResult,
-        reportStall,
-        reportBandwidth,
-    };
-
     const common = {
-        multi: { ...multi, exit: exitMulti },
+        multi: multiForLayout,
         multiProps,
         onEnterMulti: enterMulti,
         channels,

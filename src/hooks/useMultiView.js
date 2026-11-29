@@ -99,20 +99,26 @@ export default function useMultiView({ current, sourceIndex, selectChannel, rank
         [tiles],
     );
 
-    return {
-        active,
-        tiles,
-        focusId,
-        setFocusId,
-        activeIds,
-        picking,
-        openPicker,
-        closePicker,
-        pick,
-        max,
-        enter,
-        exit,
-        remove,
-        toggleChannel,
-    };
+    // Mismo objeto mientras nada cambie: App lo usa en sus useCallback y un
+    // objeto nuevo en cada pintada cambiaba selectChannel y volvía a pintar
+    // todas las filas de la lista
+    return useMemo(
+        () => ({
+            active,
+            tiles,
+            focusId,
+            setFocusId,
+            activeIds,
+            picking,
+            openPicker,
+            closePicker,
+            pick,
+            max,
+            enter,
+            exit,
+            remove,
+            toggleChannel,
+        }),
+        [active, tiles, focusId, activeIds, picking, openPicker, closePicker, pick, max, enter, exit, remove, toggleChannel],
+    );
 }

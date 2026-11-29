@@ -1,8 +1,64 @@
+diff --git a/node_modules/react-native-vlc-media-player/VLCPlayer.js b/node_modules/react-native-vlc-media-player/VLCPlayer.js
+index 9b91442..cbb2150 100644
+--- a/node_modules/react-native-vlc-media-player/VLCPlayer.js
++++ b/node_modules/react-native-vlc-media-player/VLCPlayer.js
+@@ -171,7 +171,8 @@ export default class VLCPlayer extends Component {
+     /* const {
+      source
+      } = this.props;*/
+-    const source = resolveAssetSource(this.props.source) || {};
++    const resolved = resolveAssetSource(this.props.source) || {};
++    const source = { ...resolved, initOptions: [...(resolved.initOptions || [])] };
+ 
+     let uri = source.uri || "";
+     if (uri && uri.match(/^\//)) {
 diff --git a/node_modules/react-native-vlc-media-player/android/src/main/java/com/yuanzhou/vlc/vlcplayer/ReactVlcPlayerView.java b/node_modules/react-native-vlc-media-player/android/src/main/java/com/yuanzhou/vlc/vlcplayer/ReactVlcPlayerView.java
-index 8c7acdf..30267fa 100644
+index 8c7acdf..9f49e50 100644
 --- a/node_modules/react-native-vlc-media-player/android/src/main/java/com/yuanzhou/vlc/vlcplayer/ReactVlcPlayerView.java
 +++ b/node_modules/react-native-vlc-media-player/android/src/main/java/com/yuanzhou/vlc/vlcplayer/ReactVlcPlayerView.java
-@@ -65,6 +65,7 @@ class ReactVlcPlayerView extends TextureView implements
+@@ -3,7 +3,6 @@ package com.yuanzhou.vlc.vlcplayer;
+ import android.annotation.SuppressLint;
+ import android.content.Context;
+ import android.graphics.Bitmap;
+-import android.graphics.SurfaceTexture;
+ import android.media.AudioManager;
+ import android.net.Uri;
+ import android.os.Handler;
+@@ -11,7 +10,8 @@ import android.os.Looper;
+ import android.util.DisplayMetrics;
+ import android.util.Log;
+ import android.view.Surface;
+-import android.view.TextureView;
++import android.view.SurfaceHolder;
++import android.view.SurfaceView;
+ import android.view.View;
+ import com.facebook.react.bridge.Arguments;
+ import com.facebook.react.bridge.LifecycleEventListener;
+@@ -35,9 +35,9 @@ import java.util.ArrayList;
+ 
+ 
+ @SuppressLint("ViewConstructor")
+-class ReactVlcPlayerView extends TextureView implements
++class ReactVlcPlayerView extends SurfaceView implements
+         LifecycleEventListener,
+-        TextureView.SurfaceTextureListener,
++        SurfaceHolder.Callback,
+         AudioManager.OnAudioFocusChangeListener {
+ 
+     private static final String TAG = "ReactVlcPlayerView";
+@@ -53,7 +53,10 @@ class ReactVlcPlayerView extends TextureView implements
+     private boolean netStrTag;
+     private ReadableMap srcMap;
+     private int mVideoHeight = 0;
+-    private TextureView surfaceView;
++    private SurfaceView surfaceView;
++    // SurfaceView (y no TextureView): el video va en su propia capa y no obliga
++    // a recomponer toda la interfaz en cada cuadro
++    private boolean surfaceReady = false;
+     private Surface surfaceVideo;
+     private int mVideoWidth = 0;
+     private int mVideoVisibleHeight = 0;
+@@ -65,6 +68,7 @@ class ReactVlcPlayerView extends TextureView implements
  
      private boolean isPaused = true;
      private boolean isHostPaused = false;
@@ -10,7 +66,16 @@ index 8c7acdf..30267fa 100644
      private int preVolume = 100;
      private boolean autoAspectRatio = false;
      private boolean acceptInvalidCertificates = false;
-@@ -117,6 +118,14 @@ class ReactVlcPlayerView extends TextureView implements
+@@ -88,7 +92,7 @@ class ReactVlcPlayerView extends TextureView implements
+         DisplayMetrics dm = getResources().getDisplayMetrics();
+         screenHeight = dm.heightPixels;
+         screenWidth = dm.widthPixels;
+-        this.setSurfaceTextureListener(this);
++        this.getHolder().addCallback(this);
+ 
+         this.addOnLayoutChangeListener(onLayoutChangeListener);
+         context.addLifecycleEventListener(this);
+@@ -117,10 +121,18 @@ class ReactVlcPlayerView extends TextureView implements
  
      @Override
      public void onHostResume() {
@@ -25,7 +90,12 @@ index 8c7acdf..30267fa 100644
          if (mMediaPlayer != null && isSurfaceViewDestory && isHostPaused) {
              IVLCVout vlcOut = mMediaPlayer.getVLCVout();
              if (!vlcOut.areViewsAttached()) {
-@@ -133,10 +142,17 @@ class ReactVlcPlayerView extends TextureView implements
+-                // vlcOut.setVideoSurface(this.getHolder().getSurface(), this.getHolder());
++                vlcOut.setVideoView(this);
+                 vlcOut.attachViews(onNewVideoLayoutListener);
+                 isSurfaceViewDestory = false;
+                 isPaused = false;
+@@ -133,10 +145,17 @@ class ReactVlcPlayerView extends TextureView implements
  
      @Override
      public void onHostPause() {
@@ -44,7 +114,25 @@ index 8c7acdf..30267fa 100644
              // this.getHolder().setKeepScreenOn(false);
              WritableMap map = Arguments.createMap();
              map.putString("type", "Paused");
-@@ -491,13 +507,31 @@ class ReactVlcPlayerView extends TextureView implements
+@@ -346,7 +365,7 @@ class ReactVlcPlayerView extends TextureView implements
+ 
+     private void createPlayer(boolean autoplayResume, boolean isResume) {
+         releasePlayer();
+-        if (this.getSurfaceTexture() == null) {
++        if (!surfaceReady) {
+             return;
+         }
+         try {
+@@ -462,7 +481,7 @@ class ReactVlcPlayerView extends TextureView implements
+                 // vlcOut.setVideoSurface(this.getSurfaceTexture());
+                 //vlcOut.setVideoSurface(this.getHolder().getSurface(), this.getHolder());
+                 //vlcOut.attachViews(onNewVideoLayoutListener);
+-                vlcOut.setVideoSurface(this.getSurfaceTexture());
++                vlcOut.setVideoView(this);
+                 vlcOut.attachViews(onNewVideoLayoutListener);
+                 // vlcOut.attachSurfaceSlave(surfaceVideo,null,onNewVideoLayoutListener);
+                 //vlcOut.setVideoView(this);
+@@ -491,13 +510,31 @@ class ReactVlcPlayerView extends TextureView implements
          if (libvlc == null)
              return;
  
@@ -82,7 +170,7 @@ index 8c7acdf..30267fa 100644
  
          if(mProgressUpdateRunnable != null){
              mProgressUpdateHandler.removeCallbacks(mProgressUpdateRunnable);
-@@ -578,10 +612,14 @@ class ReactVlcPlayerView extends TextureView implements
+@@ -578,10 +615,14 @@ class ReactVlcPlayerView extends TextureView implements
          mMuted = muted;
          if (mMediaPlayer != null) {
              if (muted) {
@@ -99,7 +187,17 @@ index 8c7acdf..30267fa 100644
              }
          }
      }
-@@ -751,6 +789,10 @@ class ReactVlcPlayerView extends TextureView implements
+@@ -617,7 +658,8 @@ class ReactVlcPlayerView extends TextureView implements
+     public boolean doSnapshot(String path) {
+         if (mMediaPlayer != null) {
+             try {
+-                Bitmap bitmap = getBitmap();
++                // Con SurfaceView no hay getBitmap() (era de TextureView); la app no usa capturas
++                Bitmap bitmap = null;
+                 if (bitmap == null) {
+                     WritableMap event = Arguments.createMap();
+                     event.putBoolean("success", false);
+@@ -751,6 +793,10 @@ class ReactVlcPlayerView extends TextureView implements
          Log.i(TAG, "Set acceptInvalidCertificates to: " + accept);
      }
  
@@ -110,6 +208,55 @@ index 8c7acdf..30267fa 100644
      public void cleanUpResources() {
          if (surfaceView != null) {
              surfaceView.removeOnLayoutChangeListener(onLayoutChangeListener);
+@@ -759,26 +805,34 @@ class ReactVlcPlayerView extends TextureView implements
+     }
+ 
+     @Override
+-    public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) {
+-        mVideoWidth = width;
+-        mVideoHeight = height;
+-        surfaceVideo = new Surface(surface);
+-        createPlayer(true, false);
+-    }
+-
+-    @Override
+-    public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) {
+-
++    public void surfaceCreated(SurfaceHolder holder) {
++        surfaceReady = true;
++        mVideoWidth = getWidth();
++        mVideoHeight = getHeight();
++        if (mMediaPlayer == null) {
++            if (srcMap != null) createPlayer(true, false);
++            return;
++        }
++        // La superficie se recrea al volver a la app: reenganchar el video
++        try {
++            IVLCVout vlcOut = mMediaPlayer.getVLCVout();
++            if (!vlcOut.areViewsAttached()) {
++                vlcOut.setVideoView(this);
++                vlcOut.attachViews(onNewVideoLayoutListener);
++                if (mVideoWidth > 0 && mVideoHeight > 0) vlcOut.setWindowSize(mVideoWidth, mVideoHeight);
++            }
++        } catch (IllegalStateException e) {
++            Log.w(TAG, "surfaceCreated con player liberado", e);
++        }
+     }
+ 
+     @Override
+-    public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
+-        return true;
++    public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+     }
+ 
+     @Override
+-    public void onSurfaceTextureUpdated(SurfaceTexture surface) {
+-        // Log.i("onSurfaceTextureUpdated", "onSurfaceTextureUpdated");
++    public void surfaceDestroyed(SurfaceHolder holder) {
++        surfaceReady = false;
+     }
+ 
+     private final Media.EventListener mMediaListener = new Media.EventListener() {
 diff --git a/node_modules/react-native-vlc-media-player/android/src/main/java/com/yuanzhou/vlc/vlcplayer/ReactVlcPlayerViewManager.java b/node_modules/react-native-vlc-media-player/android/src/main/java/com/yuanzhou/vlc/vlcplayer/ReactVlcPlayerViewManager.java
 index b935a4d..36373eb 100644
 --- a/node_modules/react-native-vlc-media-player/android/src/main/java/com/yuanzhou/vlc/vlcplayer/ReactVlcPlayerViewManager.java

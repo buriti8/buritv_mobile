@@ -10,7 +10,9 @@ def versionMajor = rootProject.ext.versionMajor
 def versionMinor = rootProject.ext.versionMinor
 def versionPatch = rootProject.ext.versionPatch
 
-def enableProguardInReleaseBuilds = false
+// R8: quita el código sin usar del APK de release (menos tamaño y menos
+// memoria para el código cargado). Reglas en proguard-rules.pro
+def enableProguardInReleaseBuilds = true
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
 android {
@@ -49,6 +51,7 @@ android {
         release {
             signingConfig signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
+            shrinkResources enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }
     }
