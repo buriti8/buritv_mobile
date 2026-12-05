@@ -66,13 +66,13 @@ export default async function checkApkUpdate() {
 
         Alert.alert(
             'Hay una nueva versión de BuriTV',
-            `Versión ${stripV(release.tag_name)} disponible. Se descargará e instalará (Android te pedirá confirmar la instalación).`,
+            `Versión ${stripV(release.tag_name)} disponible.`,
             [
                 { text: 'Ahora no', style: 'cancel', onPress: () => { busy = false; } },
                 { text: 'Actualizar', onPress: install },
             ],
             {
-                cancelable: true,
+                cancelable: false,
                 onDismiss: () => { busy = false; },
             },
         );
