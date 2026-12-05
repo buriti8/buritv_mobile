@@ -1,5 +1,5 @@
 /**
- * Qué partido está dando cada canal (datos de FotMob).
+ * Qué partido está dando cada canal (datos de FotMob, vía buritv-fotmob-bridge).
  *
  *  - Guía (tvguide?country=co): qué canales pasan cada partido. FotMob la
  *    cachea 1 h, así que se pide cada GUIDE_TTL_MS.
@@ -7,19 +7,23 @@
  *    pide solo si hay algún partido de nuestros canales a punto de empezar o
  *    en curso (si no, no se baja nada).
  *  - Se cruzan por id de partido. Equivalencias de canales: channelMap.js.
- *  - Si FotMob falla, se sigue con lo último que se tenga (o nada).
+ *  - Si el puente falla, se sigue con lo último que se tenga (o nada). El
+ *    puente puede estar dormido (Render free) y tardar en levantar, o avisar
+ *    "todavía cargando" (503) mientras arranca atrás: FETCH_TIMEOUT_MS da
+ *    margen para eso, y como con FotMob directo, un fallo no rompe nada.
  * Es la misma lógica de buritv_web/relay/nowPlaying.js.
  */
 import { CHANNEL_MAP } from '../constants/channelMap';
+import { NOW_PLAYING_BASE, NOW_PLAYING_BRIDGE_KEY } from '../constants/config';
 
-const BASE = 'https://www.fotmob.com/api/data';
+const BASE = NOW_PLAYING_BASE;
 const COUNTRY = 'co';
 const TIMEZONE = 'America/Bogota';
 // Colombia no tiene horario de verano: siempre UTC−5
 const TZ_OFFSET_MS = -5 * 60 * 60 * 1000;
 const GUIDE_TTL_MS = 30 * 60 * 1000;
 const STATUS_TTL_MS = 60 * 1000;
-const FETCH_TIMEOUT_MS = 15000;
+const FETCH_TIMEOUT_MS = 30000;
 // "Empieza HH:MM" desde este tiempo antes del inicio
 const SOON_MS = 10 * 60 * 1000;
 // Sin estado de FotMob: se da por terminado tras este tiempo desde el inicio
@@ -54,7 +58,11 @@ async function getJson(url) {
     try {
         const res = await fetch(url, {
             signal: ctrl.signal,
-            headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0 (BuriTV)' },
+            headers: {
+                Accept: 'application/json',
+                'User-Agent': 'Mozilla/5.0 (BuriTV)',
+                'X-Bridge-Key': NOW_PLAYING_BRIDGE_KEY,
+            },
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return await res.json();

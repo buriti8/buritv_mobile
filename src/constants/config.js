@@ -20,7 +20,16 @@ export const HOT_UPDATER_URL =
 // Wikimedia y otros CDNs rechazan logos pedidos sin User-Agent
 export const LOGO_HEADERS = { 'User-Agent': 'BuriTV/1.0' };
 
-// Qué partido está dando cada canal (FotMob): cada cuánto se actualiza
+// Qué partido está dando cada canal (FotMob, vía buritv-fotmob-bridge en
+// Render): FotMob exige un header anti-bot que solo calcula su propio JS al
+// cargar una página real, así que en vez de pegarle directo se pasa por este
+// puente (Puppeteer), que ya devuelve el mismo JSON con la misma forma de
+// URL. La clave va embebida en la app (cualquiera puede sacarla del bundle);
+// no protege datos sensibles, solo evita que alguien ajeno al proyecto
+// consuma las horas gratis de Render pegándole directo al puente.
+export const NOW_PLAYING_BASE = 'https://buritv-fotmob-bridge.onrender.com/api/data';
+export const NOW_PLAYING_BRIDGE_KEY = 'buritv2026bridge';
+// Cada cuánto se actualiza "ahora / sigue"
 export const NOW_PLAYING_POLL_MS = 60000;
 // Programación de cada canal: cada cuánto se pide la guía y cada cuánto se
 // recalcula "Ahora / Sigue" (para pasar al siguiente programa a tiempo)
