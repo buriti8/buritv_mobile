@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Carpeta donde BuriUpdaterModule descarga el APK de la release (propia de
+     la app, sin permiso de almacenamiento), expuesta al instalador del
+     sistema vía FileProvider. -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <external-files-path name="apk_updates" path="Download/" />
+</paths>

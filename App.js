@@ -5,6 +5,7 @@ import { HotUpdater } from '@hot-updater/react-native';
 
 import { isTV, HOT_UPDATER_URL, RESUME_LIVE_MS, MULTI_MAX } from './src/constants/config';
 import checkForUpdates from './src/utils/checkForUpdates';
+import checkApkUpdate from './src/utils/checkApkUpdate';
 import useChannels from './src/hooks/useChannels';
 import useStreamRecovery from './src/hooks/useStreamRecovery';
 import useTVControls from './src/hooks/useTVControls';
@@ -130,6 +131,7 @@ function IPTVPlayer() {
     useEffect(() => {
         loadM3U();
         checkForUpdates();
+        checkApkUpdate();
     }, [loadM3U]);
 
     // Al volver del background, vuelve a verificar si hay actualización
@@ -141,6 +143,7 @@ function IPTVPlayer() {
                 nextState === 'active'
             ) {
                 checkForUpdates();
+                checkApkUpdate();
             }
             appStateUpdates.current = nextState;
         });

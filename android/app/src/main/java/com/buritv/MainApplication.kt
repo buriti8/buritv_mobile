@@ -26,6 +26,7 @@ class MainApplication : Application(), ReactApplication {
                 PackageList(this).packages.apply {
                     add(BuriPipPackage())
                     add(BuriSystemPackage())
+                    add(BuriUpdaterPackage())
                 }
 
             override fun getJSMainModuleName(): String = "index"
