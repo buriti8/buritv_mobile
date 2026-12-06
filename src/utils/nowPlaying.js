@@ -3,14 +3,13 @@
  *
  *  - Guía (tvguide?country=co): qué canales pasan cada partido. FotMob la
  *    cachea 1 h, así que se pide cada GUIDE_TTL_MS.
- *  - Estado (matches?date=…): en vivo / minuto / marcador / terminado. Se
- *    pide solo si hay algún partido de nuestros canales a punto de empezar o
- *    en curso (si no, no se baja nada).
+ *  - Estado (matches?ids=…): en vivo / minuto / marcador / terminado de los
+ *    partidos de nuestros canales a punto de empezar o en curso. Si no hay
+ *    ninguno, no se baja nada.
  *  - Se cruzan por id de partido. Equivalencias de canales: channelMap.js.
  *  - Si el puente falla, se sigue con lo último que se tenga (o nada). El
- *    puente puede estar dormido (Render free) y tardar en levantar, o avisar
- *    "todavía cargando" (503) mientras arranca atrás: FETCH_TIMEOUT_MS da
- *    margen para eso, y como con FotMob directo, un fallo no rompe nada.
+ *    puente puede estar dormido (Render free) y tardar en levantar:
+ *    FETCH_TIMEOUT_MS da margen para eso, y un fallo no rompe nada.
  * Es la misma lógica de buritv_web/relay/nowPlaying.js.
  */
 import { CHANNEL_MAP } from '../constants/channelMap';
@@ -19,8 +18,6 @@ import { NOW_PLAYING_BASE, NOW_PLAYING_BRIDGE_KEY } from '../constants/config';
 const BASE = NOW_PLAYING_BASE;
 const COUNTRY = 'co';
 const TIMEZONE = 'America/Bogota';
-// Colombia no tiene horario de verano: siempre UTC−5
-const TZ_OFFSET_MS = -5 * 60 * 60 * 1000;
 const GUIDE_TTL_MS = 30 * 60 * 1000;
 const STATUS_TTL_MS = 60 * 1000;
 const FETCH_TIMEOUT_MS = 30000;
@@ -71,12 +68,6 @@ async function getJson(url) {
     }
 }
 
-const pad = (n) => String(n).padStart(2, '0');
-const dateKey = (ms, offset) => {
-    const d = new Date(ms + offset);
-    return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}`;
-};
-
 const state = {
     guide: [], // [{ id, start, home, away, league, channelIds }]
     guideAt: 0,
@@ -118,39 +109,26 @@ const activeCandidates = (now) =>
     state.guide.filter((m) => now >= m.start - SOON_MS && now <= m.start + WINDOW_AFTER_MS);
 
 async function refreshStatus(candidates) {
-    const wanted = new Set(candidates.map((m) => m.id));
-    const dates = new Set();
-    candidates.forEach((m) => {
-        dates.add(dateKey(m.start, TZ_OFFSET_MS));
-        dates.add(dateKey(m.start, 0));
-    });
+    // El puente lee la página de cada partido (sin Chromium), así que se le
+    // piden solo los que interesan, no el día entero
+    const ids = [...new Set(candidates.map((m) => m.id))];
+    const data = await getJson(`${BASE}/matches?ids=${ids.join(',')}`);
     const status = new Map();
-    let ok = false;
-    for (const d of dates) {
-        try {
-            const data = await getJson(
-                `${BASE}/matches?date=${d}&timezone=${encodeURIComponent(TIMEZONE)}`,
-            );
-            ok = true;
-            (data?.leagues || []).forEach((L) =>
-                (L.matches || []).forEach((m) => {
-                    if (!wanted.has(m.id) || status.has(m.id)) return;
-                    const s = m.status || {};
-                    status.set(m.id, {
-                        started: !!s.started,
-                        finished: !!s.finished,
-                        cancelled: !!s.cancelled,
-                        ongoing: !!s.ongoing,
-                        score:
-                            s.scoreStr ||
-                            (s.started ? `${m.home?.score ?? 0} - ${m.away?.score ?? 0}` : null),
-                        minute: clean(s.liveTime?.short),
-                    });
-                }),
-            );
-        } catch {}
-    }
-    if (!ok) throw new Error('sin estado');
+    (data?.leagues || []).forEach((L) =>
+        (L.matches || []).forEach((m) => {
+            const s = m.status || {};
+            status.set(m.id, {
+                started: !!s.started,
+                finished: !!s.finished,
+                cancelled: !!s.cancelled,
+                ongoing: !!s.ongoing,
+                score:
+                    s.scoreStr ||
+                    (s.started ? `${m.home?.score ?? 0} - ${m.away?.score ?? 0}` : null),
+                minute: clean(s.liveTime?.short),
+            });
+        }),
+    );
     state.status = status;
     state.statusAt = Date.now();
 }
