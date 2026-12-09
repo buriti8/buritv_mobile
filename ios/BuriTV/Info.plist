@@ -28,19 +28,14 @@
 	<true/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
-	  <!-- Do not change NSAllowsArbitraryLoads to true, or you will risk app rejection! -->
 		<key>NSAllowsArbitraryLoads</key>
 		<false/>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-		<!-- Los canales se cargan desde una lista M3U remota: muchas fuentes
-		IPTV sirven el stream por HTTP plano. Se permite HTTP solo para cargas
-		de medios (video/audio), no para el resto de la red. -->
 		<key>NSAllowsArbitraryLoadsInMedia</key>
+		<true/>
+		<key>NSAllowsLocalNetworking</key>
 		<true/>
 		<key>NSExceptionDomains</key>
 		<dict>
-			<!-- EPG de Claro: solo responde por HTTP, no HTTPS -->
 			<key>devportal.siba.com.co</key>
 			<dict>
 				<key>NSExceptionAllowsInsecureHTTPLoads</key>
@@ -52,9 +47,8 @@
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string></string>
-	<!-- Los iconos (FontAwesome6) vienen como .ttf sueltos vía CocoaPods
-	resources: CocoaPods los copia al bundle, pero iOS solo los reconoce por
-	nombre si están listados acá (a diferencia de Android, que no lo exige). -->
+	<key>RCTNewArchEnabled</key>
+	<true/>
 	<key>UIAppFonts</key>
 	<array>
 		<string>FontAwesome.ttf</string>

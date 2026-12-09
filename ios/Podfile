@@ -39,5 +39,14 @@ target 'BuriTV' do
         config.build_settings['EXCLUDED_ARCHS[sdk=iphonesimulator*]'] = 'arm64'
       end
     end
+
+    # fmt 11.0.2 + clang de Xcode 26: "call to consteval function ... is not a
+    # constant expression". Compilar fmt en C++17 desactiva consteval.
+    installer.pods_project.targets.each do |target|
+      next unless target.name == 'fmt'
+      target.build_configurations.each do |config|
+        config.build_settings['CLANG_CXX_LANGUAGE_STANDARD'] = 'c++17'
+      end
+    end
   end
 end

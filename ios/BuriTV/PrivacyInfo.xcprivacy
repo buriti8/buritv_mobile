@@ -29,8 +29,6 @@
 			</array>
 		</dict>
 		<dict>
-			<!-- hot-updater descarga y descomprime bundles OTA: necesita
-			revisar espacio disponible en disco antes de escribir -->
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategoryDiskSpace</string>
 			<key>NSPrivacyAccessedAPITypeReasons</key>
