@@ -7,7 +7,7 @@ import { isTV } from '../constants/config';
 import { C } from '../constants/colors';
 import { styles } from '../styles/styles';
 import WebPlayerView from './WebPlayerView';
-import { getTwitchUrl } from '../utils/streams';
+import { getTwitchUrl, getYouTubeUrl } from '../utils/streams';
 
 // Buffer pensado para TV en vivo en equipos modestos: arranca rápido
 // (2.5s), aguanta microcortes, y no acumula más de 30s (en vivo no sirve
@@ -44,34 +44,43 @@ const VLC_SLOW_OPTS = ['--network-caching=8000', '--live-caching=8000'];
 const SWITCH_SETTLE_MS = 350;
 // Sin el "LIVE" propio de react-native-video: la app ya muestra el suyo
 const EXO_CONTROLS_STYLES = { hideLiveBadge: true };
-// Twitch sin transmitir: se reporta como señal caída (HTTP 404 de ExoPlayer),
+// Streamer sin transmitir: se reporta como señal caída (HTTP 404 de ExoPlayer),
 // así la recuperación pasa directo a otra opción
-const TWITCH_OFFLINE_ERROR = { error: { errorCode: 2004, errorString: 'Twitch: no está en vivo' } };
+const offlineError = name => ({ error: { errorCode: 2004, errorString: `${name}: no está en vivo` } });
+
+/** Plataforma de la opción cuya señal HLS se pide al reproducir, o null. */
+function nativeOf(source) {
+    if (source?.twitch) return { name: 'Twitch', id: `twitch:${source.twitch}`, get: () => getTwitchUrl(source.twitch) };
+    if (source?.youtube)
+        return { name: 'YouTube', id: `youtube:${source.youtube}`, get: () => getYouTubeUrl(source.youtube) };
+    return null;
+}
 
 /**
- * Twitch: la URL de su señal HLS se pide al reproducir (lleva un permiso que
- * vence), de nuevo en cada reintento (playerKey). Devuelve
+ * Twitch y YouTube: la URL de su señal HLS se pide al reproducir (lleva un
+ * permiso que vence), de nuevo en cada reintento (playerKey). Devuelve
  * { ready, url, fallback }: sin `ready` todavía se está pidiendo; `fallback`
  * = su API falló y se usa el reproductor embebido (WebView).
  */
-function useTwitchUrl(source, playerKey, onError) {
-    const login = source?.twitch || null;
-    const key = login ? `${login}|${playerKey}` : null;
+function useNativeUrl(source, playerKey, onError) {
+    const native = nativeOf(source);
+    const key = native ? `${native.id}|${playerKey}` : null;
     const [res, setRes] = useState({ key: null, url: null, fallback: false });
     const onErrorRef = useRef(onError);
     onErrorRef.current = onError;
     useEffect(() => {
         if (!key) return;
         let cancelled = false;
-        getTwitchUrl(login)
+        native
+            .get()
             .then(url => {
                 if (cancelled) return;
                 setRes({ key, url, fallback: false });
-                if (!url) onErrorRef.current?.(TWITCH_OFFLINE_ERROR);
+                if (!url) onErrorRef.current?.(offlineError(native.name));
             })
             .catch(e => {
                 if (cancelled) return;
-                console.log(`[BuriTV] Twitch ${login}: ${e.message}; se usa el embebido`);
+                console.log(`[BuriTV] ${native.id}: ${e.message}; se usa el embebido`);
                 setRes({ key, url: null, fallback: true });
             });
         return () => {
@@ -88,7 +97,7 @@ function useTwitchUrl(source, playerKey, onError) {
  *  - 'exo' → ExoPlayer (react-native-video), decodificación por hardware
  *  - 'vlc' → VLC, respaldo para formatos que ExoPlayer no soporta
  *  - 'web' → WebView para embeds
- * Twitch va por ExoPlayer/VLC con su señal HLS (useTwitchUrl).
+ * Twitch y YouTube van por ExoPlayer/VLC con su señal HLS (useNativeUrl).
  * Con React.memo: mostrar u ocultar los controles, o una consulta de la guía,
  * no vuelven a pasar por el reproductor.
  */
@@ -117,6 +126,7 @@ function PlayerView({
     onError,
     onStopped,
     onRetry,
+    onEmbedFallback,
 }) {
     // Lo que realmente está montado: sigue al pedido, pero un cambio de
     // canal/opción espera a que se deje de cambiar. Reintentos y cambios de
@@ -134,15 +144,23 @@ function PlayerView({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [source?.url, engine, playerKey]);
 
-    const twitch = useTwitchUrl(
+    const native = useNativeUrl(
         shown.source,
         shown.playerKey,
         settledError(shown, source, engine, playerKey, onError),
     );
 
+    // Avisar a la recuperación si la opción va por el embebido de respaldo
+    const shownUrl = shown.source?.url;
+    const onEmbedRef = useRef(onEmbedFallback);
+    onEmbedRef.current = onEmbedFallback;
+    useEffect(() => {
+        if (shownUrl && native.ready) onEmbedRef.current?.(shownUrl, !!native.fallback);
+    }, [shownUrl, native.ready, native.fallback]);
+
     // La misma fuente para ExoPlayer mientras no cambie la señal: un objeto
     // nuevo en cada pintada se mandaba otra vez al reproductor nativo
-    const exoUrl = twitch.ready && !twitch.fallback ? twitch.url : null;
+    const exoUrl = native.ready && !native.fallback ? native.url : null;
     const exoSource = useMemo(
         () =>
             exoUrl
@@ -193,8 +211,8 @@ function PlayerView({
     // (al cambiar el modo lento, App llama a retry(): sube playerKey y el
     // player se rearma con el buffer/caché nuevos)
     const key = `${shown.engine}-${shown.source.url}-${shown.playerKey}`;
-    // Twitch: la señal que se pidió (o el embebido, si su API falló)
-    const webUrl = twitch.fallback ? shown.source.page : shown.engine === 'web' ? shown.source.url : null;
+    // Twitch / YouTube: la señal que se pidió (o el embebido, si su API falló)
+    const webUrl = native.fallback ? shown.source.page : shown.engine === 'web' ? shown.source.url : null;
     const streamReady = !!exoSource;
 
     return (

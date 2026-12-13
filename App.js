@@ -348,6 +348,7 @@ function IPTVPlayer() {
             onAudioTracks: recovery.handleAudioTracks,
             onError: recovery.handleError,
             onStopped: recovery.handleStopped,
+            onEmbedFallback: recovery.handleEmbedFallback,
             onRetry: handleRetry,
         }),
         [
@@ -370,6 +371,7 @@ function IPTVPlayer() {
             recovery.handleAudioTracks,
             recovery.handleError,
             recovery.handleStopped,
+            recovery.handleEmbedFallback,
             handleRetry,
         ],
     );

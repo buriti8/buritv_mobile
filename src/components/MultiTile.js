@@ -108,6 +108,7 @@ const MultiTile = React.memo(function MultiTile({
                 onAudioTracks={recovery.handleAudioTracks}
                 onError={recovery.handleError}
                 onStopped={recovery.handleStopped}
+                onEmbedFallback={recovery.handleEmbedFallback}
                 onRetry={recovery.retry}
             />
 

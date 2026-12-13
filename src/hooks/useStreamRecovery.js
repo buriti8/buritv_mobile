@@ -116,6 +116,8 @@ export default function useStreamRecovery({
     const audioRendered = useRef(null);
     const audioAdvancedAt = useRef(Date.now());
     const audioStalls = useRef({});
+    // URL de la opción que se está viendo por el embebido de respaldo
+    const embedFallback = useRef(null);
 
     // Valores actuales para callbacks estables
     const live = useRef({});
@@ -404,6 +406,13 @@ export default function useStreamRecovery({
         [schedule],
     );
 
+    // Twitch/YouTube: su API falló y la opción se ve en el embebido (WebView),
+    // que no informa avance (ver el watchdog). `on` = false: volvió a ExoPlayer.
+    const handleEmbedFallback = useCallback((url, on) => {
+        if (on) embedFallback.current = url;
+        else if (embedFallback.current === url) embedFallback.current = null;
+    }, []);
+
     const handleError = useCallback(e => fail('error', exoCode(e)), [fail]);
     const handleStopped = useCallback(() => fail('stopped'), [fail]);
 
@@ -415,7 +424,8 @@ export default function useStreamRecovery({
             const st = statusRef.current;
             if (st === 'failed') return;
             // Los embeds web no informan avance: solo se vigila que carguen
-            if (st === 'playing' && src.type === 'web') return;
+            // (también Twitch/YouTube cuando su API falló y van por el embebido)
+            if (st === 'playing' && (src.type === 'web' || embedFallback.current === src.url)) return;
 
             if (exoPlaying.current) lastProgressAt.current = Date.now();
 
@@ -478,6 +488,7 @@ export default function useStreamRecovery({
         handleAudioTracks,
         handleError,
         handleStopped,
+        handleEmbedFallback,
         retry,
         resetCycle,
     };

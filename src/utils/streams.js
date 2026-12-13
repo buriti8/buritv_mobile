@@ -59,6 +59,12 @@ export function parseStreamUrl(raw) {
     return null;
 }
 
+/** Canal o video de YouTube de la URL ("@canal", "channel/UC…", "v:<id>"), o null. */
+export const youtubeHandle = (url) => {
+    const s = parseStreamUrl(url);
+    return s?.platform === 'youtube' ? s.handle : null;
+};
+
 /** Canal de Twitch de la URL, o null. */
 export const twitchLogin = (url) => {
     const s = parseStreamUrl(url);
@@ -156,7 +162,7 @@ async function fetchYouTube(handle) {
           Number(between(html, 'viewCount\\x22:\\x7b\\x22content\\x22:\\x22', ' ').replace(/\D/g, '')) ||
           null
         : null;
-    return { platform: 'youtube', live, title: title || null, viewers, game: null };
+    return { platform: 'youtube', live, title: title || null, viewers, game: null, videoId: live ? videoId : null };
 }
 
 // ── Caché por streamer ("twitch:kaicenat") ──
@@ -273,4 +279,117 @@ export async function getTwitchUrl(login) {
         if (e.status === 404 || e.status === 403) return null;
         throw e;
     }
+}
+
+// ── YouTube HLS ──
+//
+// El reproductor web de YouTube (WebView) elige la calidad solo y no deja
+// subirla. Aquí se pide la señal HLS del directo como la app de Android de
+// YouTube (cliente ANDROID de su API interna; si se niega, el de visionOS) y
+// ExoPlayer la reproduce: hasta 1080p (60 fps si el canal transmite así).
+// La URL va atada a la IP de quien la pidió: el propio equipo, que es el que
+// la reproduce. Es la misma lógica de buritv_web/relay/youtube.js.
+
+const YT_PLAYER_API = 'https://www.youtube.com/youtubei/v1/player?prettyPrint=false';
+const YT_ANDROID_UA = 'com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip';
+const YT_VISION_UA =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15';
+const YT_CLIENTS = [
+    {
+        name: 'android',
+        id: 3,
+        ua: YT_ANDROID_UA,
+        client: {
+            clientName: 'ANDROID',
+            clientVersion: '21.26.364',
+            androidSdkVersion: 30,
+            userAgent: YT_ANDROID_UA,
+            osName: 'Android',
+            osVersion: '11',
+        },
+    },
+    {
+        // Pide el visitor id de la página del video
+        name: 'visionos',
+        id: 101,
+        ua: YT_VISION_UA,
+        needsVisitor: true,
+        client: {
+            clientName: 'VISIONOS',
+            clientVersion: '1.02',
+            deviceMake: 'Apple',
+            deviceModel: 'RealityDevice17,1',
+            userAgent: YT_VISION_UA,
+            osName: 'visionOS',
+            osVersion: '26.5.23O471',
+        },
+    },
+];
+
+async function ytVisitorData(videoId) {
+    const html = await getText(`https://www.youtube.com/watch?v=${videoId}`, {
+        headers: { 'Accept-Language': 'es-419,es;q=0.9', Cookie: 'SOCS=CAI' },
+        timeout: 20000,
+    });
+    return between(html, '"VISITOR_DATA":"', '"') || null;
+}
+
+async function ytPlayerHls(videoId, c, visitor) {
+    const res = await getJson(YT_PLAYER_API, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'User-Agent': c.ua,
+            'X-Youtube-Client-Name': String(c.id),
+            'X-Youtube-Client-Version': c.client.clientVersion,
+            Origin: 'https://www.youtube.com',
+            Cookie: 'SOCS=CAI',
+            ...(visitor ? { 'X-Goog-Visitor-Id': visitor } : {}),
+        },
+        body: JSON.stringify({
+            videoId,
+            context: { client: { ...c.client, hl: 'es', timeZone: 'UTC', utcOffsetMinutes: 0 } },
+            playbackContext: { contentPlaybackContext: { html5Preference: 'HTML5_PREF_WANTS' } },
+            contentCheckOk: true,
+            racyCheckOk: true,
+        }),
+        timeout: 15000,
+    });
+    const url = res?.streamingData?.hlsManifestUrl;
+    if (url) return url;
+    const st = res?.playabilityStatus;
+    // El video existe pero ya no está en vivo (el directo terminó)
+    if (st?.status === 'OK' && res?.videoDetails && !res.videoDetails.isLive) return null;
+    throw new Error(`${c.name}: ${st?.status || 'sin respuesta'} ${st?.reason || ''}`.trim());
+}
+
+/** Video en vivo del canal (usa lo consultado para la lista si es reciente). */
+async function youtubeLiveId(handle) {
+    if (handle.startsWith('v:')) return handle.slice(2);
+    const key = `youtube:${handle}`;
+    if (!fresh(key, STREAMS_YT_TTL_MS) || !cache.get(key)?.data) {
+        cache.set(key, { at: Date.now(), data: await fetchYouTube(handle) });
+    }
+    return cache.get(key).data.videoId || null;
+}
+
+/**
+ * URL de la señal HLS de YouTube para ExoPlayer, o null si no está en vivo.
+ * Falla si YouTube no la da (entonces se usa el embebido). Se pide de nuevo
+ * en cada reconexión: la URL vence a las ~6 h.
+ */
+export async function getYouTubeUrl(handle) {
+    const videoId = await youtubeLiveId(handle);
+    if (!videoId || !/^[\w-]{11}$/.test(videoId)) return null;
+    let visitor;
+    const errors = [];
+    for (const client of YT_CLIENTS) {
+        try {
+            if (client.needsVisitor && visitor === undefined) visitor = await ytVisitorData(videoId).catch(() => null);
+            return await ytPlayerHls(videoId, client, visitor);
+        } catch (e) {
+            errors.push(e.message);
+        }
+    }
+    throw new Error(errors.join(' · '));
 }
