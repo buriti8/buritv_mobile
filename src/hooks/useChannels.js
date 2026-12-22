@@ -6,7 +6,8 @@ import parseM3U from '../utils/parseM3U';
 const K_LAST_CHANNEL = 'lastChannelId';
 const K_SOURCE_PREFS = 'sourcePrefs';
 const K_M3U_CACHE = 'm3uCache';
-const K_ENGINE_PREFS = 'enginePrefs';
+// v2: la anterior guardaba también el motor forzado por la lista
+const K_ENGINE_PREFS = 'enginePrefs2';
 const K_SOURCE_STATS = 'sourceStats';
 
 // Historial de estabilidad por opción: cada resultado nuevo pesa más que los
@@ -152,8 +153,10 @@ export default function useChannels() {
         const savedValid =
             Number.isInteger(saved) && saved >= 0 && (!chSources || saved < chSources.length);
         if (!savedValid) saveSourcePref(channelId, index);
-        const url = currentRef.current?.sources[index]?.url;
-        if (url && (engine === 'exo' || engine === 'vlc') && enginePrefs.current[url] !== engine) {
+        // Un motor forzado por la lista (tvg-engine) no se recuerda: si se quita
+        // de la lista, la señal vuelve a probar con ExoPlayer
+        const { url, engine: forced } = currentRef.current?.sources[index] ?? {};
+        if (url && !forced && (engine === 'exo' || engine === 'vlc') && enginePrefs.current[url] !== engine) {
             enginePrefs.current = { ...enginePrefs.current, [url]: engine };
             AsyncStorage.setItem(K_ENGINE_PREFS, JSON.stringify(enginePrefs.current)).catch(
                 () => {},

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { View, Text, ActivityIndicator, Pressable } from 'react-native';
+import { View, Text, ActivityIndicator, Pressable, Platform } from 'react-native';
 import Video from 'react-native-video';
 import { VLCPlayer } from 'react-native-vlc-media-player';
 import { FontAwesome6 } from '@react-native-vector-icons/fontawesome6';
@@ -42,6 +42,13 @@ const VLC_SLOW_OPTS = ['--network-caching=8000', '--live-caching=8000'];
 // nuevo: si se pasa rápido por varios, solo se abre el último (crear y cerrar
 // un player por cada toque congela la app y a veces deja VLC sin audio).
 const SWITCH_SETTLE_MS = 350;
+// En el emulador de Android TV, VLC con el decodificador virtual va a unos
+// 13 cuadros por segundo y con bloques: ahí decodifica por software. En
+// equipos reales se deja el decodificador por hardware.
+const VLC_DECODER =
+    isTV && /^sdk_|emulator/i.test(Platform.constants?.Model ?? '')
+        ? { hwDecoderEnabled: 0, hwDecoderForced: 0 }
+        : null;
 // Sin el "LIVE" propio de react-native-video: la app ya muestra el suyo
 const EXO_CONTROLS_STYLES = { hideLiveBadge: true };
 // Streamer sin transmitir: se reporta como señal caída (HTTP 404 de ExoPlayer),
@@ -182,6 +189,7 @@ function PlayerView({
             exoUrl
                 ? {
                       uri: exoUrl,
+                      ...VLC_DECODER,
                       // (el nativo descarta la última opción de la lista: se agrega una inocua al final)
                       ...(shownVlcOpts?.length && {
                           mediaOptions: [...shownVlcOpts.map(o => `:${o}`), ':no-sub-autodetect-file'],

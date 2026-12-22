@@ -47,6 +47,11 @@ android {
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
+            // Emuladores de PC: sin esto la app corre como ARM traducido y VLC
+            // (decodifica y dibuja en sus librerías) se ve a tirones
+            ndk {
+                abiFilters "x86_64"
+            }
         }
         release {
             signingConfig signingConfigs.debug
