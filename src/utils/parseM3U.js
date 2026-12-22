@@ -15,7 +15,7 @@
  *    mismo nombre sin el sufijo "(Opción N)", se agrupan en un solo canal
  *    con `sources` en el orden en que aparecen.
  */
-import { twitchLogin, youtubeHandle } from './streams';
+import { kickSlug, twitchLogin, youtubeHandle } from './streams';
 
 const WEB_URL_RE = /\/embed\/|\.html?(\?|$)/i;
 const STREAM_URL_RE = /\.(m3u8?|ts|mpd|mp4|flv)(\?|$)/i;
@@ -87,18 +87,20 @@ export default function parseM3U(data) {
 
             const type =
                 WEB_URL_RE.test(line) || (e.type === 'web' && !STREAM_URL_RE.test(line)) ? 'web' : 'stream';
-            // Twitch y YouTube se reproducen con ExoPlayer (su señal HLS se
+            // Twitch, Kick y YouTube se reproducen con ExoPlayer (su señal HLS se
             // pide al reproducir, ver PlayerView); `page` guarda el embebido,
             // que queda de respaldo si su API cambia. YouTube así se ve a la
             // máxima calidad (su reproductor web la elige solo).
             const twitch = type === 'web' ? twitchLogin(line) : null;
             const youtube = type === 'web' && !twitch ? youtubeHandle(line) : null;
-            const native = !!(twitch || youtube);
+            const kick = type === 'web' ? kickSlug(line) : null;
+            const native = !!(twitch || kick || youtube);
             channel.sources.push({
                 url: line,
                 label: opt ? `Opción ${opt[1]}` : `Opción ${channel.sources.length + 1}`,
                 type: native ? 'stream' : type,
                 twitch,
+                kick,
                 youtube,
                 page: native ? line : null,
                 vlcOpts: currentVlcOpts.length ? currentVlcOpts : null,

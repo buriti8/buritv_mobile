@@ -406,7 +406,7 @@ export default function useStreamRecovery({
         [schedule],
     );
 
-    // Twitch/YouTube: su API falló y la opción se ve en el embebido (WebView),
+    // Twitch/Kick/YouTube: su API falló y la opción se ve en el embebido (WebView),
     // que no informa avance (ver el watchdog). `on` = false: volvió a ExoPlayer.
     const handleEmbedFallback = useCallback((url, on) => {
         if (on) embedFallback.current = url;
@@ -424,7 +424,7 @@ export default function useStreamRecovery({
             const st = statusRef.current;
             if (st === 'failed') return;
             // Los embeds web no informan avance: solo se vigila que carguen
-            // (también Twitch/YouTube cuando su API falló y van por el embebido)
+            // (también Twitch/Kick/YouTube cuando su API falló y van por el embebido)
             if (st === 'playing' && (src.type === 'web' || embedFallback.current === src.url)) return;
 
             if (exoPlaying.current) lastProgressAt.current = Date.now();

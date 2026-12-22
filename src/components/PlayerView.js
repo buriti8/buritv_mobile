@@ -7,7 +7,7 @@ import { isTV } from '../constants/config';
 import { C } from '../constants/colors';
 import { styles } from '../styles/styles';
 import WebPlayerView from './WebPlayerView';
-import { getTwitchUrl, getYouTubeUrl } from '../utils/streams';
+import { getKickUrl, getTwitchUrl, getYouTubeUrl } from '../utils/streams';
 
 // Buffer pensado para TV en vivo en equipos modestos: arranca rápido
 // (2.5s), aguanta microcortes, y no acumula más de 30s (en vivo no sirve
@@ -58,13 +58,14 @@ const offlineError = name => ({ error: { errorCode: 2004, errorString: `${name}:
 /** Plataforma de la opción cuya señal HLS se pide al reproducir, o null. */
 function nativeOf(source) {
     if (source?.twitch) return { name: 'Twitch', id: `twitch:${source.twitch}`, get: () => getTwitchUrl(source.twitch) };
+    if (source?.kick) return { name: 'Kick', id: `kick:${source.kick}`, get: () => getKickUrl(source.kick) };
     if (source?.youtube)
         return { name: 'YouTube', id: `youtube:${source.youtube}`, get: () => getYouTubeUrl(source.youtube) };
     return null;
 }
 
 /**
- * Twitch y YouTube: la URL de su señal HLS se pide al reproducir (lleva un
+ * Twitch, Kick y YouTube: la URL de su señal HLS se pide al reproducir (lleva un
  * permiso que vence), de nuevo en cada reintento (playerKey). Devuelve
  * { ready, url, fallback }: sin `ready` todavía se está pidiendo; `fallback`
  * = su API falló y se usa el reproductor embebido (WebView).
@@ -104,7 +105,7 @@ function useNativeUrl(source, playerKey, onError) {
  *  - 'exo' → ExoPlayer (react-native-video), decodificación por hardware
  *  - 'vlc' → VLC, respaldo para formatos que ExoPlayer no soporta
  *  - 'web' → WebView para embeds
- * Twitch y YouTube van por ExoPlayer/VLC con su señal HLS (useNativeUrl).
+ * Twitch, Kick y YouTube van por ExoPlayer/VLC con su señal HLS (useNativeUrl).
  * Con React.memo: mostrar u ocultar los controles, o una consulta de la guía,
  * no vuelven a pasar por el reproductor.
  */
@@ -219,7 +220,7 @@ function PlayerView({
     // (al cambiar el modo lento, App llama a retry(): sube playerKey y el
     // player se rearma con el buffer/caché nuevos)
     const key = `${shown.engine}-${shown.source.url}-${shown.playerKey}`;
-    // Twitch / YouTube: la señal que se pidió (o el embebido, si su API falló)
+    // Twitch / Kick / YouTube: la señal que se pidió (o el embebido, si su API falló)
     const webUrl = native.fallback ? shown.source.page : shown.engine === 'web' ? shown.source.url : null;
     const streamReady = !!exoSource;
 

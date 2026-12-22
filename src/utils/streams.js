@@ -1,6 +1,6 @@
 /**
  * Streamers (Twitch, Kick, YouTube): si están en vivo y con qué título, y la
- * señal HLS de Twitch para reproducirla con ExoPlayer.
+ * señal HLS de cada uno para reproducirla con ExoPlayer.
  *
  *  - Los streamers salen de la propia lista: toda opción cuya URL sea de
  *    Twitch, Kick o YouTube (la original, `page` si ya se pasó a nativa).
@@ -65,6 +65,12 @@ export const youtubeHandle = (url) => {
     return s?.platform === 'youtube' ? s.handle : null;
 };
 
+/** Canal de Kick de la URL, o null. */
+export const kickSlug = (url) => {
+    const s = parseStreamUrl(url);
+    return s?.platform === 'kick' ? s.handle : null;
+};
+
 /** Canal de Twitch de la URL, o null. */
 export const twitchLogin = (url) => {
     const s = parseStreamUrl(url);
@@ -104,13 +110,16 @@ async function fetchTwitch(logins) {
     return out;
 }
 
-async function fetchKick(slug) {
-    const d = await getJson(`https://kick.com/api/v2/channels/${encodeURIComponent(slug)}`, {
+const kickChannel = (slug) =>
+    getJson(`https://kick.com/api/v2/channels/${encodeURIComponent(slug)}`, {
         // Cloudflare de Kick rechaza (403) un User-Agent de navegador si la
         // conexión no es de un navegador; el de OkHttp (el de Android) pasa
         headers: { Accept: 'application/json', 'User-Agent': 'okhttp/4.12.0' },
         timeout: 15000,
     });
+
+async function fetchKick(slug) {
+    const d = await kickChannel(slug);
     const ls = d?.livestream;
     const live = !!ls?.is_live;
     return {
@@ -279,6 +288,20 @@ export async function getTwitchUrl(login) {
         if (e.status === 404 || e.status === 403) return null;
         throw e;
     }
+}
+
+// ── Kick HLS ──
+
+/**
+ * URL de la señal HLS de Kick para ExoPlayer, o null si no está en vivo.
+ * Falla si Kick no la da (entonces se usa el embebido). Lleva un permiso que
+ * vence: se pide de nuevo en cada reconexión.
+ */
+export async function getKickUrl(slug) {
+    const d = await kickChannel(slug);
+    if (!d?.livestream?.is_live) return null;
+    if (!/^https:\/\/.+\.m3u8/i.test(d.playback_url || '')) throw new Error('sin señal HLS');
+    return d.playback_url;
 }
 
 // ── YouTube HLS ──
