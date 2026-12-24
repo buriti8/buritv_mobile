@@ -6,8 +6,9 @@ import parseM3U from '../utils/parseM3U';
 const K_LAST_CHANNEL = 'lastChannelId';
 const K_SOURCE_PREFS = 'sourcePrefs';
 const K_M3U_CACHE = 'm3uCache';
-// v2: la anterior guardaba también el motor forzado por la lista
-const K_ENGINE_PREFS = 'enginePrefs2';
+// v3: la anterior recordaba VLC para las señales con audio MP2/AC3, que ahora
+// abre ExoPlayer
+const K_ENGINE_PREFS = 'enginePrefs3';
 const K_SOURCE_STATS = 'sourceStats';
 
 // Historial de estabilidad por opción: cada resultado nuevo pesa más que los

@@ -26,8 +26,27 @@ index 6012932..d2627c5 100644
                  }
              }
              onVideoBandwidthUpdate = { bitRateEstimate, height, width, trackId ->
+diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt
+index 96a7887..68b0c5a 100644
+--- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt
++++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt
+@@ -48,6 +48,14 @@ object DataSourceUtil {
+         return defaultHttpDataSourceFactory as HttpDataSource.Factory
+     }
+ 
++    /** BuriTV: sin la caché, para que las descargas alimenten a este medidor */
++    @JvmStatic
++    fun newDataSourceFactory(
++        context: ReactContext,
++        bandwidthMeter: DefaultBandwidthMeter?,
++        requestHeaders: Map<String, String>?
++    ): DataSource.Factory = buildDataSourceFactory(context, bandwidthMeter, requestHeaders)
++
+     private fun buildDataSourceFactory(
+         context: ReactContext,
+         bandwidthMeter: DefaultBandwidthMeter?,
 diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
-index 623d90c..a2e951d 100644
+index 623d90c..d70e052 100644
 --- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
 +++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
 @@ -57,6 +57,7 @@ import androidx.media3.datasource.DataSource;
@@ -70,3 +89,225 @@ index 623d90c..a2e951d 100644
              }
          }
      }
+@@ -815,13 +825,33 @@ public class ReactExoplayerView extends FrameLayout implements
+ 
+         long initialBitrate = source.getBufferConfig().getInitialBitrate();
+         if (initialBitrate > 0) {
+-            config.setInitialBitrate(initialBitrate);
+-            this.bandwidthMeter = config.getBandwidthMeter();
++            // BuriTV: medidor propio. El compartido traía la velocidad del canal
++            // anterior: tras un servidor lento, la señal arrancaba en baja calidad
++            this.bandwidthMeter = new DefaultBandwidthMeter.Builder(getContext())
++                    .setInitialBitrateEstimate(initialBitrate)
++                    .build();
++            this.mediaDataSourceFactory = DataSourceUtil.newDataSourceFactory(
++                    this.themedReactContext, this.bandwidthMeter, source.getHeaders());
+         }
+ 
+         DefaultRenderersFactory renderersFactory =
+-                new DefaultRenderersFactory(getContext())
+-                        .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
++                new DefaultRenderersFactory(getContext()) {
++                    // BuriTV: el video siempre por hardware (el módulo FFmpeg trae
++                    // también un decodificador de video, que no se quiere)
++                    @Override
++                    protected void buildVideoRenderers(Context context, int extensionRendererMode,
++                            androidx.media3.exoplayer.mediacodec.MediaCodecSelector mediaCodecSelector,
++                            boolean enableDecoderFallback, Handler eventHandler,
++                            androidx.media3.exoplayer.video.VideoRendererEventListener eventListener,
++                            long allowedVideoJoiningTimeMs,
++                            ArrayList<androidx.media3.exoplayer.Renderer> out) {
++                        out.add(new SteadyFieldsVideoRenderer(context, getCodecAdapterFactory(), mediaCodecSelector,
++                                allowedVideoJoiningTimeMs, enableDecoderFallback, eventHandler, eventListener,
++                                MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY));
++                    }
++                }
++                        // BuriTV: audio que el equipo no decodifica (MP2, AC3) por FFmpeg
++                        .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+                         .setEnableDecoderFallback(true)
+                         .forceEnableMediaCodecAsynchronousQueueing();
+ 
+@@ -1638,9 +1668,17 @@ public class ReactExoplayerView extends FrameLayout implements
+         if (info == null || index == C.INDEX_UNSET) {
+             return audioTracks;
+         }
++        // BuriTV: hay dos renderers de audio (el del equipo y FFmpeg): usar el que
++        // tenga las pistas
++        for (int i = index; i < info.getRendererCount(); i++) {
++            if (info.getRendererType(i) == C.TRACK_TYPE_AUDIO && info.getTrackGroups(i).length > 0) {
++                index = i;
++                break;
++            }
++        }
+         TrackGroupArray groups = info.getTrackGroups(index);
+         TrackSelectionArray selectionArray = player.getCurrentTrackSelections();
+-        TrackSelection selection = selectionArray.get(C.TRACK_TYPE_AUDIO);
++        TrackSelection selection = selectionArray.get(index);
+ 
+ 
+         for (int groupIndex = 0; groupIndex < groups.length; ++groupIndex) {
+diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/SteadyFieldsVideoRenderer.java b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/SteadyFieldsVideoRenderer.java
+new file mode 100644
+index 0000000..38ba1b0
+--- /dev/null
++++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/SteadyFieldsVideoRenderer.java
+@@ -0,0 +1,159 @@
++package com.brentvatne.exoplayer;
++
++import android.content.Context;
++import android.os.Handler;
++
++import androidx.media3.common.Format;
++import androidx.media3.common.MimeTypes;
++import androidx.media3.container.NalUnitUtil;
++import androidx.media3.exoplayer.ExoPlaybackException;
++import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter;
++import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
++import androidx.media3.exoplayer.video.MediaCodecVideoRenderer;
++import androidx.media3.exoplayer.video.VideoRendererEventListener;
++
++import java.nio.ByteBuffer;
++
++/**
++ * BuriTV: micro-tirones en canales entrelazados (Chromecast, Amlogic).
++ *
++ * El decodificador desentrelaza y entrega un cuadro por campo (60/s), pero en
++ * las películas (24p con campos repetidos) les calcula mal la hora: avanza a
++ * saltos de 17/33/42 ms, retrocede y cada 1-2 s se reajusta a la hora real.
++ * ExoPlayer tiraba o retrasaba esos cuadros. Aquí se les pone un reloj parejo,
++ * anclado a los reajustes (el menor error reciente) para no desfasar el audio.
++ */
++class SteadyFieldsVideoRenderer extends MediaCodecVideoRenderer {
++    private static final long FIELD_60_US = 16683;
++    private static final long FIELD_50_US = 20000;
++    private static final int DETECT_FRAMES = 8;
++    // Más largo que el ciclo de reajuste del decodificador (65-105 cuadros)
++    private static final int WINDOW = 240;
++    private static final long MAX_STEP_US = 1000;
++    // Por debajo de esto no se toca el reloj; el reajuste normal llega a 421 ms
++    private static final long TOLERANCE_US = 25_000;
++    private static final long OUTLIER_US = 450_000;
++    private static final int OUTLIERS_TO_RESYNC = 6;
++
++    private Format checkedFormat;
++    private boolean interlaced;
++
++    private boolean pending; // el cuadro actual ya tiene hora asignada
++    private long pendingUs;
++
++    private long lastCodecUs;
++    private int seen;
++    private int near60;
++    private int near50;
++    private long fieldUs; // 0 = aún sin detectar
++    private long clockUs;
++    private long correctionUs;
++    private final long[] errors = new long[WINDOW];
++    private int errorCount;
++    private boolean correcting;
++    private int outliers;
++
++    SteadyFieldsVideoRenderer(Context context, MediaCodecAdapter.Factory codecAdapterFactory,
++            MediaCodecSelector mediaCodecSelector, long allowedJoiningTimeMs, boolean enableDecoderFallback,
++            Handler eventHandler, VideoRendererEventListener eventListener, int maxDroppedFramesToNotify) {
++        super(context, codecAdapterFactory, mediaCodecSelector, allowedJoiningTimeMs, enableDecoderFallback,
++                eventHandler, eventListener, maxDroppedFramesToNotify);
++    }
++
++    @Override
++    protected boolean processOutputBuffer(long positionUs, long elapsedRealtimeUs, MediaCodecAdapter codec,
++            ByteBuffer buffer, int bufferIndex, int bufferFlags, int sampleCount, long bufferPresentationTimeUs,
++            boolean isDecodeOnlyBuffer, boolean isLastBuffer, Format format) throws ExoPlaybackException {
++        if (format != checkedFormat) {
++            checkedFormat = format;
++            interlaced = isInterlaced(format);
++            resetClock();
++        }
++        // Se llama varias veces con el mismo cuadro hasta que le llega el turno
++        if (!pending) {
++            pendingUs = interlaced ? steadyTimeUs(bufferPresentationTimeUs) : bufferPresentationTimeUs;
++            pending = true;
++        }
++        boolean processed = super.processOutputBuffer(positionUs, elapsedRealtimeUs, codec, buffer, bufferIndex,
++                bufferFlags, sampleCount, pendingUs, isDecodeOnlyBuffer, isLastBuffer, format);
++        if (processed) pending = false;
++        return processed;
++    }
++
++    @Override
++    protected void resetCodecStateForFlush() {
++        super.resetCodecStateForFlush();
++        resetClock();
++    }
++
++    private void resetClock() {
++        pending = false;
++        seen = near60 = near50 = 0;
++        fieldUs = 0;
++    }
++
++    private long steadyTimeUs(long codecUs) {
++        if (fieldUs == 0) {
++            long delta = codecUs - lastCodecUs;
++            lastCodecUs = codecUs;
++            if (seen++ > 0) {
++                if (Math.abs(delta - FIELD_60_US) < 1000) near60++;
++                else if (Math.abs(delta - FIELD_50_US) < 1000) near50++;
++            }
++            if (seen <= DETECT_FRAMES) return codecUs;
++            if (Math.max(near60, near50) * 2 <= DETECT_FRAMES) {
++                // No entrega un cuadro por campo: no hay nada que corregir
++                seen = near60 = near50 = 0;
++                return codecUs;
++            }
++            startClock(near60 >= near50 ? FIELD_60_US : FIELD_50_US, codecUs);
++            return codecUs;
++        }
++
++        clockUs += fieldUs;
++        long error = codecUs - clockUs;
++        if (Math.abs(error - correctionUs) > OUTLIER_US) {
++            // Al pasar de película a anuncios da unas pocas horas disparatadas:
++            // solo se le cree si insiste
++            if (++outliers >= OUTLIERS_TO_RESYNC) {
++                startClock(fieldUs, codecUs);
++                return codecUs;
++            }
++            return clockUs + correctionUs;
++        }
++        outliers = 0;
++        errors[errorCount++ % WINDOW] = error;
++        long target = error;
++        for (int i = Math.min(errorCount, WINDOW) - 1; i >= 0; i--) target = Math.min(target, errors[i]);
++        long pendingCorrection = target - correctionUs;
++        if (Math.abs(pendingCorrection) > TOLERANCE_US) correcting = true;
++        if (correcting) {
++            // De a poco, para que no se note
++            correctionUs += Math.max(-MAX_STEP_US, Math.min(MAX_STEP_US, pendingCorrection));
++            correcting = correctionUs != target;
++        }
++        return clockUs + correctionUs;
++    }
++
++    private void startClock(long field, long codecUs) {
++        fieldUs = field;
++        clockUs = codecUs;
++        correctionUs = 0;
++        errorCount = 0;
++        correcting = false;
++        outliers = 0;
++    }
++
++    private static boolean isInterlaced(Format format) {
++        if (!MimeTypes.VIDEO_H264.equals(format.sampleMimeType) || format.initializationData.isEmpty()) return false;
++        byte[] sps = format.initializationData.get(0);
++        int start = 0;
++        while (start < sps.length && sps[start] == 0) start++;
++        start++; // el 1 del código de inicio
++        try {
++            return !NalUnitUtil.parseSpsNalUnit(sps, start, sps.length).frameMbsOnlyFlag;
++        } catch (RuntimeException e) {
++            return false;
++        }
++    }
++}

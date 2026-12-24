@@ -14,6 +14,9 @@
 -dontwarn org.videolan.**
 -keep class com.yuanzhou.vlc.** { *; }
 
+# Decodificador de audio FFmpeg: ExoPlayer lo carga por reflexión y usa JNI
+-keep class androidx.media3.decoder.ffmpeg.** { *; }
+
 # Módulos nativos propios (BuriPip, BuriSystem)
 -keep class com.buritv.** { *; }
 

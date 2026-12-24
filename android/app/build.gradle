@@ -170,4 +170,8 @@ dependencies {
 
     implementation "androidx.swiperefreshlayout:swiperefreshlayout:1.0.0"
 
+    // Audio MP2/AC3 en ExoPlayer: muchos TV no lo decodifican y esos canales
+    // caían a VLC, que va a tirones. Misma versión que media3 de react-native-video
+    implementation "org.jellyfin.media3:media3-ffmpeg-decoder:1.8.0+1"
+
 }

@@ -20,7 +20,7 @@ export const HOT_UPDATER_URL =
 // hot-updater (arriba) solo actualiza el bundle JS. Cuando cambia código
 // nativo hay que repartir un APK nuevo: como la app no está en Play Store,
 // se busca acá la última release y, si trae un .apk y es más nueva que la
-// instalada, se ofrece descargarla e instalarla desde la misma app.
+// instalada, la app exige actualizarse (lo descarga e instala ella misma).
 export const GITHUB_RELEASES_URL =
     'https://api.github.com/repos/buriti8/buritv_mobile/releases/latest';
 

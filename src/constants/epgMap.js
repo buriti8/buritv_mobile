@@ -43,8 +43,10 @@ export const EPG_MAP = {
     'sony-channel': ['xmltv:CO1:Sony.co', 'claro:572', 'claro:571'],
     'star-channel': ['xmltv:CO1:STAR.CHANNEL.co', 'claro:503', 'claro:505'],
     fx: ['xmltv:CO1:FX.co', 'claro:856', 'claro:509'],
-    hbo: ['xmltv:CO1:HBO.co'],
-    'hbo-2': ['xmltv:CO1:HBO.2.co'],
+    // Las señales de la lista son la de México / Latinoamérica: en la guía de
+    // Colombia estos dos canales dan otra programación
+    hbo: ['xmltv:MX1:Canal.HBO.(México).mx'],
+    'hbo-2': ['xmltv:MX1:Canal.HBO.2.Latinoamérica.mx'],
     'hbo-family': ['xmltv:CO1:HBO.Family.co'],
     'hbo-plus': ['xmltv:MX1:Canal.HBO.Plus.mx'],
     'hbo-pop': ['xmltv:CO1:HBO.POP.co'],

@@ -118,6 +118,39 @@ export const styles = StyleSheet.create({
         fontSize: 14,
     },
 
+    // Actualización obligatoria (UpdateScreen)
+    update: {
+        alignItems: 'center',
+        gap: 16,
+        width: '100%',
+        maxWidth: 420,
+        minHeight: 170,
+        marginTop: 28,
+        paddingHorizontal: 32,
+    },
+    updateTV: {
+        maxWidth: 620,
+        minHeight: 200,
+    },
+    updateTrack: {
+        width: '100%',
+        height: 8,
+        borderRadius: 4,
+        backgroundColor: C.surfaceHi,
+        overflow: 'hidden',
+    },
+    updateFill: {
+        height: '100%',
+        backgroundColor: C.accentSoft,
+    },
+    updateBtnTV: {
+        paddingHorizontal: 34,
+        paddingVertical: 14,
+    },
+    updateBtnTextTV: {
+        fontSize: 20,
+    },
+
     // ════════════ TV ════════════════════════════════════════════════════════
 
     tvListCol: {

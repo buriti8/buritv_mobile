@@ -36,6 +36,10 @@ const EXO_BUFFER_SLOW = {
     bufferForPlaybackAfterRebufferMs: 10000,
     live: { targetOffsetMs: 20000, minOffsetMs: 8000, maxOffsetMs: 40000 },
 };
+// Twitch, Kick y YouTube ofrecen varias calidades: ExoPlayer empieza suponiendo
+// poca velocidad (se veía a 360p los primeros 12s). Con esto arranca en 1080p60
+// y, si la red no da, baja solo.
+const EXO_INITIAL_BITRATE = 12000000;
 // VLC: caché de red más grande en modo lento (se agrega al final: manda)
 const VLC_SLOW_OPTS = ['--network-caching=8000', '--live-caching=8000'];
 // Al cambiar de canal u opción se espera este tiempo antes de montar el player
@@ -169,6 +173,7 @@ function PlayerView({
     // La misma fuente para ExoPlayer mientras no cambie la señal: un objeto
     // nuevo en cada pintada se mandaba otra vez al reproductor nativo
     const exoUrl = native.ready && !native.fallback ? native.url : null;
+    const adaptive = !!shown.source?.page;
     const exoSource = useMemo(
         () =>
             exoUrl
@@ -176,10 +181,13 @@ function PlayerView({
                       uri: exoUrl,
                       type: /\.m3u8(\?|$)/i.test(exoUrl) ? 'm3u8' : undefined,
                       minLoadRetryCount: 3,
-                      bufferConfig: slowMode ? EXO_BUFFER_SLOW : EXO_BUFFER,
+                      bufferConfig: {
+                          ...(slowMode ? EXO_BUFFER_SLOW : EXO_BUFFER),
+                          ...(adaptive && { initialBitrate: EXO_INITIAL_BITRATE }),
+                      },
                   }
                 : null,
-        [exoUrl, slowMode],
+        [exoUrl, slowMode, adaptive],
     );
     const shownVlcOpts = shown.source?.vlcOpts;
     // Las #EXTVLCOPT propias de la opción se pasan como opciones del media

@@ -24,6 +24,10 @@ const DEAD_SOURCE_CODES = new Set([2001, 2002, 2004, 2005, 2006, 2007]);
 // "reproduce → falla"; VLC sí suele poder → se pasa a VLC al primer error.
 const EXO_PREFER_VLC_CODES = new Set([2008, 3001, 3002, 3003, 3004, 4001, 4002, 4003, 4004, 4005]);
 
+// El servidor corta los segmentos a la mitad: VLC los reproduce igual, pero a
+// tirones. Se prueba antes otra opción del canal.
+const CUT_SEGMENTS = 2008;
+
 // "Quedó atrás de la ventana en vivo": react-native-video ya lo resuelve
 // solo (salta al vivo y sigue, sin rearmar el player). No es un fallo.
 const BEHIND_LIVE_WINDOW = 1002;
@@ -93,7 +97,11 @@ export default function useStreamRecovery({
         : source.engine || getEnginePref?.(source.url) || 'exo';
 
     // Tope efectivo para la opción actual (0 = sin tope)
-    const caps = [source && bitrateCaps[source.url], slowMode && SLOW_MAX_BITRATE].filter(Boolean);
+    // Twitch, Kick y YouTube (`page`) no llevan tope: ExoPlayer ya ajusta la calidad
+    // a la red, y los cortes de otros canales los dejaban en 480p
+    const caps = source?.page
+        ? []
+        : [source && bitrateCaps[source.url], slowMode && SLOW_MAX_BITRATE].filter(Boolean);
     const maxBitRate = caps.length ? Math.min(...caps) : 0;
 
     const statusRef = useRef(status);
@@ -116,6 +124,8 @@ export default function useStreamRecovery({
     const audioRendered = useRef(null);
     const audioAdvancedAt = useRef(Date.now());
     const audioStalls = useRef({});
+    // Opciones cuyo servidor cortó segmentos en esta sesión
+    const cutSources = useRef(new Set());
     // URL de la opción que se está viendo por el embebido de respaldo
     const embedFallback = useRef(null);
 
@@ -347,7 +357,23 @@ export default function useStreamRecovery({
                 });
             }
 
-            // 0) ExoPlayer no se entiende con este servidor → VLC ya mismo
+            // 0) Servidor que corta los segmentos → otra opción que no lo haya hecho
+            if (eng === 'exo' && code === CUT_SEGMENTS) {
+                cutSources.current.add(src.url);
+                const order = live.current.rankSources?.(ch) ?? [...ch.sources.keys()];
+                const other = order.find(
+                    i => !tried.current.has(i) && !cutSources.current.has(ch.sources[i].url),
+                );
+                if (other != null) {
+                    tried.current.add(idx);
+                    attempts.current = 0;
+                    setStatus('reconnecting');
+                    schedule(300, () => pick(other));
+                    return;
+                }
+            }
+
+            // 0b) ExoPlayer no se entiende con este servidor → VLC ya mismo
             //    (sin pasar por reintentos que solo repiten el mismo error)
             if (eng === 'exo' && EXO_PREFER_VLC_CODES.has(code)) {
                 attempts.current = 0;

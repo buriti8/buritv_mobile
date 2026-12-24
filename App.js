@@ -5,7 +5,7 @@ import { HotUpdater } from '@hot-updater/react-native';
 
 import { isTV, HOT_UPDATER_URL, RESUME_LIVE_MS, MULTI_MAX } from './src/constants/config';
 import checkForUpdates from './src/utils/checkForUpdates';
-import checkApkUpdate from './src/utils/checkApkUpdate';
+import checkApkUpdate, { useApkUpdate } from './src/utils/checkApkUpdate';
 import useChannels from './src/hooks/useChannels';
 import useStreamRecovery from './src/hooks/useStreamRecovery';
 import useTVControls from './src/hooks/useTVControls';
@@ -21,6 +21,7 @@ import useStreams from './src/hooks/useStreams';
 import { buildChannelInfo } from './src/utils/channelInfo';
 import { share } from './src/utils/stable';
 import LoadingScreen from './src/screens/LoadingScreen';
+import UpdateScreen from './src/screens/UpdateScreen';
 import TVLayout from './src/screens/TVLayout';
 import MobileLayout from './src/screens/MobileLayout';
 import ErrorBoundary from './src/components/ErrorBoundary';
@@ -30,6 +31,11 @@ import { styles } from './src/styles/styles';
 const { BuriPip } = NativeModules;
 
 const noop = () => {};
+
+// El APK trae su propio bundle: si hay uno nuevo, no se ofrece además el del JS
+const checkUpdates = async () => {
+    if (!(await checkApkUpdate())) checkForUpdates();
+};
 
 function IPTVPlayer() {
     const [paused, setPaused] = useState(false);
@@ -130,8 +136,7 @@ function IPTVPlayer() {
     // Los canales no esperan a la consulta de actualizaciones
     useEffect(() => {
         loadM3U();
-        checkForUpdates();
-        checkApkUpdate();
+        checkUpdates();
     }, [loadM3U]);
 
     // Al volver del background, vuelve a verificar si hay actualización
@@ -142,8 +147,7 @@ function IPTVPlayer() {
                 appStateUpdates.current.match(/inactive|background/) &&
                 nextState === 'active'
             ) {
-                checkForUpdates();
-                checkApkUpdate();
+                checkUpdates();
             }
             appStateUpdates.current = nextState;
         });
@@ -207,6 +211,9 @@ function IPTVPlayer() {
         if (BuriPip?.setPlaybackState) BuriPip.setPlaybackState(autoEnter, paused, userMuted);
         else BuriPip?.setAutoEnter(autoEnter);
     }, [current, paused, status, userMuted, multi.active]);
+
+    // Sin reproductor (actualización obligatoria) no hay nada que dejar flotando
+    useEffect(() => () => BuriPip?.setAutoEnter?.(false), []);
 
     // ── Actions ─────────────────────────────────────────────────────────────
 
@@ -468,10 +475,11 @@ function IPTVPlayer() {
 }
 
 function App() {
+    const update = useApkUpdate();
     return (
         <View style={styles.appRoot}>
             <ErrorBoundary>
-                <IPTVPlayer />
+                {update ? <UpdateScreen update={update} /> : <IPTVPlayer />}
             </ErrorBoundary>
             <Toast />
         </View>
